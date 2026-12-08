@@ -1,5 +1,5 @@
 # PyInstaller spec: one-folder app for Linux/Windows, .app bundle on macOS.
-#   pyinstaller packaging/bluetti-pc.spec
+#   pyinstaller packaging/bluetti-desktop.spec
 import sys
 
 from PyInstaller.utils.hooks import collect_submodules
@@ -17,19 +17,19 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, [],
     exclude_binaries=True,
-    name="bluetti-pc",
+    name="bluetti-desktop",
     console=False,
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-pc")
+coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-desktop")
 
 if sys.platform == "darwin":
     app = BUNDLE(
         coll,
-        name="Bluetti PC.app",
-        bundle_identifier="io.github.bluetti-pc",
+        name="Bluetti Desktop.app",
+        bundle_identifier="io.github.bluetti-desktop",
         info_plist={
             "NSBluetoothAlwaysUsageDescription":
-                "Bluetti PC reads your power station's status over Bluetooth.",
+                "Bluetti Desktop reads your power station's status over Bluetooth.",
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
         },

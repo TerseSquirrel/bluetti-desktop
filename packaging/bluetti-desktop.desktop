@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Bluetti PC
+Name=Bluetti Desktop
 Comment=Monitor a Bluetti power station over Bluetooth
-Exec=bluetti-pc
+Exec=bluetti-desktop
 Icon=battery
 Terminal=false
 Categories=Utility;Monitor;
 Keywords=bluetti;battery;power station;solar;
-StartupWMClass=bluetti-pc
+StartupWMClass=bluetti-desktop

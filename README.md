@@ -1,4 +1,4 @@
-# Bluetti PC
+# Bluetti Desktop
 
 A desktop monitor for Bluetti power stations on **Linux, Windows and macOS**. It talks to
 the station directly over Bluetooth LE, like the BLUETTI phone app does. No cloud, no account.
@@ -21,7 +21,7 @@ Unofficial, not affiliated with BLUETTI.
 
 Tested on hardware: **Elite 200 V2** (encrypted BLE). Readings and the DC output switch are
 confirmed on a real unit. It turned out to use the Elite 100 V2 register layout; see
-`src/bluetti_pc/devices.py`.
+`src/bluetti_desktop/devices.py`.
 
 Should work (register maps from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)):
 AC2A, AC2P, AC50B, AC60, AC60P, AC70, AC70P, AC180, AC180P, AC180T, AC200L, AC200M, AC200PL,
@@ -37,11 +37,11 @@ Needs Python 3.10–3.13 (PySide6 does not ship wheels for 3.14+ yet).
 ```bash
 uv venv --python 3.13 .venv            # or: python3.13 -m venv .venv
 uv pip install --python .venv/bin/python -e '.[dev]'
-.venv/bin/bluetti-pc                   # GUI   (add --verbose to log to the terminal)
-.venv/bin/bluetti-pc-cli scan          # CLI
+.venv/bin/bluetti-desktop                   # GUI   (add --verbose to log to the terminal)
+.venv/bin/bluetti-desktop-cli scan          # CLI
 ```
 
-On Windows use `.venv\Scripts\bluetti-pc.exe`.
+On Windows use `.venv\Scripts\bluetti-desktop.exe`.
 
 ### Platform notes
 
@@ -55,25 +55,25 @@ On Windows use `.venv\Scripts\bluetti-pc.exe`.
 ## Command line
 
 ```bash
-bluetti-pc-cli scan                                 # list nearby stations
-bluetti-pc-cli read  B0:81:84:D1:4B:02              # all known fields, once
-bluetti-pc-cli read  B0:81:84:D1:4B:02 --repeat 10  # poll
-bluetti-pc-cli dump  B0:81:84:D1:4B:02 100 50       # raw registers 100-149
-bluetti-pc-cli -v read                              # show BLE traffic (TX/RX frames)
+bluetti-desktop-cli scan                                 # list nearby stations
+bluetti-desktop-cli read  B0:81:84:D1:4B:02              # all known fields, once
+bluetti-desktop-cli read  B0:81:84:D1:4B:02 --repeat 10  # poll
+bluetti-desktop-cli dump  B0:81:84:D1:4B:02 100 50       # raw registers 100-149
+bluetti-desktop-cli -v read                              # show BLE traffic (TX/RX frames)
 ```
 
-`bluetti-pc-cli write ADDRESS REGISTER VALUE` writes a register. Only use it if you know
+`bluetti-desktop-cli write ADDRESS REGISTER VALUE` writes a register. Only use it if you know
 what that register does.
 
 ## Build a standalone app
 
 ```bash
-.venv/bin/pyinstaller --noconfirm packaging/bluetti-pc.spec
+.venv/bin/pyinstaller --noconfirm packaging/bluetti-desktop.spec
 ```
 
-This produces `dist/bluetti-pc/` (Linux, Windows) or `dist/Bluetti PC.app` (macOS). PyInstaller
+This produces `dist/bluetti-desktop/` (Linux, Windows) or `dist/Bluetti Desktop.app` (macOS). PyInstaller
 does not cross-compile, so build on each OS. `.github/workflows/build.yml` runs the tests and
-builds all three on GitHub Actions. On Linux, `packaging/bluetti-pc.desktop` adds a launcher entry.
+builds all three on GitHub Actions. On Linux, `packaging/bluetti-desktop.desktop` adds a launcher entry.
 
 ## Tests
 

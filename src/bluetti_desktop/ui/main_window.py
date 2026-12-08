@@ -92,7 +92,7 @@ class MainWindow(QMainWindow):
         data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
         self.history = History(data_dir / "history.json")
 
-        self.setWindowTitle("Bluetti PC")
+        self.setWindowTitle("Bluetti Desktop")
         self.setWindowIcon(battery_icon(80, False))
 
         self.settings_dialog = SettingsDialog(settings, self)
@@ -152,7 +152,7 @@ class MainWindow(QMainWindow):
         row.addWidget(_StationPicture())
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.title = QLabel("Bluetti PC")
+        self.title = QLabel("Bluetti Desktop")
         f = self.title.font()
         f.setPointSizeF(f.pointSizeF() * 1.35)
         f.setBold(True)
@@ -198,7 +198,7 @@ class MainWindow(QMainWindow):
         menu.addAction("Quit").triggered.connect(self.quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._tray_activated)
-        self.tray.setToolTip("Bluetti PC")
+        self.tray.setToolTip("Bluetti Desktop")
         self.tray.show()
 
     def _connect_settings(self) -> None:
@@ -357,7 +357,7 @@ class MainWindow(QMainWindow):
             self.tray_status.setText(message or state)
             if not connected:
                 self.tray.setIcon(battery_icon(None, False))
-                self.tray.setToolTip(f"Bluetti PC: {message}")
+                self.tray.setToolTip(f"Bluetti Desktop: {message}")
 
     def _update_status_text(self) -> None:
         if self.state == State.CONNECTED and self.last_update:

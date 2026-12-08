@@ -1,9 +1,9 @@
 """Command-line tool: scan, read and probe a station without the GUI.
 
-    bluetti-pc-cli scan
-    bluetti-pc-cli read  [ADDRESS]
-    bluetti-pc-cli dump  ADDRESS START COUNT
-    bluetti-pc-cli write ADDRESS REGISTER VALUE
+    bluetti-desktop-cli scan
+    bluetti-desktop-cli read  [ADDRESS]
+    bluetti-desktop-cli dump  ADDRESS START COUNT
+    bluetti-desktop-cli write ADDRESS REGISTER VALUE
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def _log(args):
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="bluetti-pc-cli", description=__doc__,
+    p = argparse.ArgumentParser(prog="bluetti-desktop-cli", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("-v", "--verbose", action="store_true", help="show BLE traffic")
     sub = p.add_subparsers(dest="cmd", required=True)

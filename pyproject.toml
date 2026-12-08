@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "bluetti-pc"
+name = "bluetti-desktop"
 version = "0.1.0"
 description = "Desktop monitor for Bluetti power stations over Bluetooth LE (Linux, Windows, macOS)"
 readme = "README.md"
@@ -21,13 +21,13 @@ dependencies = [
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "pyinstaller>=6.6"]
 
 [project.scripts]
-bluetti-pc-cli = "bluetti_pc.cli:main"
+bluetti-desktop-cli = "bluetti_desktop.cli:main"
 
 [project.gui-scripts]
-bluetti-pc = "bluetti_pc.app:main"
+bluetti-desktop = "bluetti_desktop.app:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/bluetti_pc"]
+packages = ["src/bluetti_desktop"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

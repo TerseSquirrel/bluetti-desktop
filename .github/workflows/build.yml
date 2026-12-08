@@ -32,8 +32,8 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e '.[dev]'
-      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-pc.spec
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
       - uses: actions/upload-artifact@v4
         with:
-          name: bluetti-pc-${{ runner.os }}
+          name: bluetti-desktop-${{ runner.os }}
           path: dist/

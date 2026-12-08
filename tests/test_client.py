@@ -11,8 +11,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-import bluetti_pc.ble.client as client_mod
-from bluetti_pc.ble.client import StationClient, StationError
+import bluetti_desktop.ble.client as client_mod
+from bluetti_desktop.ble.client import StationClient, StationError
 
 REGISTERS = {102: 87, 140: 35, 142: 410, 144: 220, 146: 0, 2011: 0, 2012: 1}
 
