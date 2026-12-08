@@ -3,6 +3,8 @@
 A desktop monitor for Bluetti power stations on **Linux, Windows and macOS**. It talks to
 the station directly over Bluetooth LE, like the BLUETTI phone app does. No cloud, no account.
 
+<p align="center"><img src="docs/screenshot.png" alt="Bluetti Desktop showing an Elite 200 V2 at 99%" width="420"></p>
+
 - **Dashboard:** battery level, power in (grid, solar/DC) and out (AC, DC/USB) as an
   animated power-flow diagram, time to full/empty, AC and DC output switches.
 - **History:** input, output and battery level over the last hour.
