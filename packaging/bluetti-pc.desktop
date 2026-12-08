@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetti PC
+Comment=Monitor a Bluetti power station over Bluetooth
+Exec=bluetti-pc
+Icon=battery
+Terminal=false
+Categories=Utility;Monitor;
+Keywords=bluetti;battery;power station;solar;
+StartupWMClass=bluetti-pc

@@ -1,0 +1,104 @@
+# Bluetti PC
+
+A desktop monitor for Bluetti power stations on **Linux, Windows and macOS**. It talks to
+the station directly over Bluetooth LE, like the BLUETTI phone app does. No cloud, no account.
+
+- **Dashboard:** battery level, power in (grid, solar/DC) and out (AC, DC/USB) as an
+  animated power-flow diagram, time to full/empty, AC and DC output switches.
+- **History:** input, output and battery level over the last hour.
+- **Details:** every field the station reports (grid voltage, eco mode, charging mode,
+  battery range, firmware version...).
+- **Registers:** read raw Modbus registers to explore what your model reports (read-only).
+- **System tray:** battery icon with level and power in the tooltip; keeps running when the
+  window is closed.
+- **Encrypted stations** (Elite 200 V2, AC180, AC70 and other newer firmware) are supported,
+  including the output switches.
+- Reconnects automatically if the station goes out of range or restarts.
+
+Unofficial, not affiliated with BLUETTI.
+
+## Supported stations
+
+Tested on hardware: **Elite 200 V2** (encrypted BLE). It turned out to use the Elite 100 V2
+register layout; see `src/bluetti_pc/devices.py`.
+
+Should work (register maps from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)):
+AC2A, AC2P, AC50B, AC60, AC60P, AC70, AC70P, AC180, AC180P, AC180T, AC200L, AC200M, AC200PL,
+AC300, AC500, AP300, EB3A, EL10, Elite 30 V2, Elite 100 V2, EP500, EP500P, EP600, EP760,
+EP800, EP2000, Handsfree 1. Reports are welcome.
+
+**Close the BLUETTI phone app first.** A station accepts only one Bluetooth connection at a time.
+
+## Run from source
+
+Needs Python 3.10–3.13 (PySide6 does not ship wheels for 3.14+ yet).
+
+```bash
+uv venv --python 3.13 .venv            # or: python3.13 -m venv .venv
+uv pip install --python .venv/bin/python -e '.[dev]'
+.venv/bin/bluetti-pc                   # GUI   (add --verbose to log to the terminal)
+.venv/bin/bluetti-pc-cli scan          # CLI
+```
+
+On Windows use `.venv\Scripts\bluetti-pc.exe`.
+
+### Platform notes
+
+- **Linux:** uses BlueZ over D-Bus; no root or pairing needed. If the app was killed while
+  connected, BlueZ may keep the link open, and the station stops advertising. The app
+  detects this and drops the stale link.
+- **Windows 10/11:** uses the built-in WinRT Bluetooth stack. Bluetooth must be on in Settings.
+- **macOS:** allow Bluetooth access when asked. macOS hides MAC addresses, so the saved
+  station is a per-Mac UUID.
+
+## Command line
+
+```bash
+bluetti-pc-cli scan                                 # list nearby stations
+bluetti-pc-cli read  B0:81:84:D1:4B:02              # all known fields, once
+bluetti-pc-cli read  B0:81:84:D1:4B:02 --repeat 10  # poll
+bluetti-pc-cli dump  B0:81:84:D1:4B:02 100 50       # raw registers 100-149
+bluetti-pc-cli -v read                              # show BLE traffic (TX/RX frames)
+```
+
+`bluetti-pc-cli write ADDRESS REGISTER VALUE` writes a register. Only use it if you know
+what that register does.
+
+## Build a standalone app
+
+```bash
+.venv/bin/pyinstaller --noconfirm packaging/bluetti-pc.spec
+```
+
+This produces `dist/bluetti-pc/` (Linux, Windows) or `dist/Bluetti PC.app` (macOS). PyInstaller
+does not cross-compile, so build on each OS. `.github/workflows/build.yml` runs the tests and
+builds all three on GitHub Actions. On Linux, `packaging/bluetti-pc.desktop` adds a launcher entry.
+
+## Tests
+
+```bash
+.venv/bin/pytest -q
+```
+
+The client tests run against simulated plain and encrypted stations, including the full
+ECDH/ECDSA key exchange, so they need no Bluetooth.
+
+## How it works
+
+Bluetti stations speak Modbus over GATT: requests are written to characteristic `FF02`,
+and responses arrive as notifications on `FF01`. Newer firmware first runs a key exchange
+(challenge → signed P-256 public keys → ECDH) and then wraps every frame in AES-CBC.
+
+- `ble/client.py`: one persistent connection, reassembles fragments and runs the handshake.
+  Crypto primitives come from bluetti-bt-lib.
+- `ble/scanner.py`: finds stations and reads the encryption flag from the advertisement.
+- `monitor.py`: runs bleak on its own asyncio thread (on Windows, WinRT callbacks never
+  arrive on Qt's GUI thread), polls, reconnects, and talks to the UI through Qt signals.
+- `devices.py`, `reading.py`: model lookup, merged register reads, time-to-full/empty.
+
+## Credits and license
+
+GPL-2.0-or-later (see `LICENSE`). Inspired by
+[bluetti-mac](https://github.com/boglab33/bluetti-mac) (GPL-2.0). Register maps and the
+encryption handshake come from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)
+(MIT), which builds on [bluetti_mqtt](https://github.com/nhurman/bluetti_mqtt) (MIT).
