@@ -1,49 +1,39 @@
-"""Main window and system tray icon."""
+"""Main window: one compact panel (station header, power flow, history,
+output switches, footer) and the system tray icon."""
 
 from __future__ import annotations
 
 import time
-from collections import deque
 from enum import Enum
+from pathlib import Path
 
-from PySide6.QtCharts import QChart, QChartView, QDateTimeAxis, QLineSeries, QValueAxis
-from PySide6.QtCore import QDateTime, QSettings, Qt
+from PySide6.QtCore import QRectF, QSettings, QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSystemTrayIcon, QTableWidget, QTableWidgetItem,
-    QTabWidget, QVBoxLayout, QWidget,
+    QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
+    QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
-from .. import __version__
 from ..ble.scanner import FoundStation
 from ..devices import display_name
+from ..history import History
 from ..monitor import State, StationMonitor
-from ..reading import Reading, format_minutes, format_power
-from .power_flow import CHARGE, DISCHARGE, LOW, PowerFlowWidget
+from ..reading import Reading, format_power
+from . import icons, theme
+from .history_chart import HistoryChart
+from .power_flow import PowerFlowWidget
+from .settings_dialog import SettingsDialog
+from .widgets import IconButton, Separator, StatusDot, ToggleSwitch
 
-HISTORY_SECONDS = 3600
+OUTPUTS = [("ctrl_ac", "AC output", "ac_on"), ("ctrl_dc", "DC / USB output", "dc_on")]
 
-SWITCH_LABELS = {
-    "ctrl_ac": "AC output",
-    "ctrl_dc": "DC / USB output",
-    "ctrl_eco_ac": "AC eco mode",
-    "ctrl_eco_dc": "DC eco mode",
-    "ctrl_power_lifting": "Power lifting",
-    "ctrl_ups_mode": "UPS mode",
-    "ctrl_grid_stabilizing": "Grid stabilizing",
+AC_MODES = {
+    "STOP": "Off",
+    "INVERTER_OUTPUT": "Inverter (from battery)",
+    "BYPASS_OUTPUT_C": "Grid passthrough",
+    "BYPASS_OUTPUT_D": "Grid passthrough",
+    "LOAD_MATCHING": "Load matching",
 }
-
-
-def _fmt_value(v) -> str:
-    if isinstance(v, Enum):
-        return v.name.replace("_", " ").title()
-    if isinstance(v, bool):
-        return "on" if v else "off"
-    if isinstance(v, float) or type(v).__name__ == "Decimal":
-        return f"{float(v):.2f}".rstrip("0").rstrip(".")
-    return str(v)
 
 
 def battery_icon(soc: float | None, charging: bool) -> QIcon:
@@ -53,7 +43,7 @@ def battery_icon(soc: float | None, charging: bool) -> QIcon:
     pm.fill(Qt.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
-    fg = QColor("#dddddd") if QApplication.palette().window().color().lightness() < 128 else QColor("#333333")
+    fg = QColor("#e8e8e8") if theme.is_dark() else QColor("#333333")
     p.setPen(QPen(fg, 4))
     p.setBrush(Qt.NoBrush)
     p.drawRoundedRect(6, 14, 46, 36, 6, 6)
@@ -61,11 +51,28 @@ def battery_icon(soc: float | None, charging: bool) -> QIcon:
     p.setPen(Qt.NoPen)
     p.drawRect(53, 24, 6, 16)
     if soc is not None:
-        color = LOW if soc <= 15 else (CHARGE if charging else fg)
+        color = theme.RED if soc <= 15 else (theme.GREEN if charging else fg)
         p.setBrush(color)
         p.drawRoundedRect(11, 19, max(2, int(36 * soc / 100)), 26, 3, 3)
     p.end()
     return QIcon(pm)
+
+
+def _enum_text(v) -> str:
+    if isinstance(v, Enum):
+        return v.name.replace("_", " ").title()
+    return str(v)
+
+
+class _StationPicture(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(52, 52)
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        icons.station(p, QRectF(2, 2, 48, 48), theme.alpha(theme.text(self.palette()), 0.82), theme.ORANGE)
 
 
 class MainWindow(QMainWindow):
@@ -73,30 +80,52 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.monitor = monitor
         self.settings = settings
-        self.stations: list[FoundStation] = []
         self.reading: Reading | None = None
-        self.history: deque[tuple[float, float, float, float | None]] = deque()
+        self.last_update: float | None = None
+        self.state = State.IDLE
+        self.state_message = ""
         self._quitting = False
-        self._switch_boxes: dict[str, QCheckBox] = {}
+        self._switches: dict[str, ToggleSwitch] = {}
         self._updating_switches = False
+        self._pick_first = not settings.value("station/address", "")
+
+        data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
+        self.history = History(data_dir / "history.json")
 
         self.setWindowTitle("Bluetti PC")
         self.setWindowIcon(battery_icon(80, False))
-        self.resize(820, 600)
 
-        central = QWidget()
-        self.setCentralWidget(central)
-        root = QVBoxLayout(central)
-        root.addLayout(self._build_header())
+        self.settings_dialog = SettingsDialog(settings, self)
+        self._connect_settings()
 
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_dashboard(), "Dashboard")
-        self.tabs.addTab(self._build_history(), "History")
-        self.tabs.addTab(self._build_details(), "Details")
-        self.tabs.addTab(self._build_registers(), "Registers")
-        self.tabs.addTab(self._build_log(), "Log")
-        self.tabs.addTab(self._build_settings(), "Settings")
-        root.addWidget(self.tabs)
+        panel = QWidget()
+        self.setCentralWidget(panel)
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(18, 14, 18, 10)
+        lay.setSpacing(10)
+
+        lay.addLayout(self._build_header())
+        lay.addWidget(Separator())
+        self.flow = PowerFlowWidget()
+        lay.addWidget(self.flow)
+        self.chart = HistoryChart(self.history, int(settings.value("ui/chart_range", 1)))
+        self.chart.ranges.changed.connect(lambda i: settings.setValue("ui/chart_range", i))
+        self.chart.plot.interval = monitor.interval
+        lay.addWidget(self.chart, 1)
+
+        self.info_rows = QVBoxLayout()
+        self.info_rows.setSpacing(6)
+        lay.addLayout(self.info_rows)
+        lay.addWidget(Separator())
+        self.switch_rows = QVBoxLayout()
+        self.switch_rows.setSpacing(8)
+        lay.addLayout(self.switch_rows)
+        self._build_switches([])
+        lay.addWidget(Separator())
+        lay.addLayout(self._build_footer())
+
+        self.setFixedWidth(420)
+        self.resize(420, 760)
 
         self._build_tray()
 
@@ -104,156 +133,55 @@ class MainWindow(QMainWindow):
         monitor.stateChanged.connect(self._on_state)
         monitor.readingUpdated.connect(self._on_reading)
         monitor.infoUpdated.connect(self._on_info)
-        monitor.rawRead.connect(self._on_raw)
-        monitor.logMessage.connect(self._on_log)
+        monitor.rawRead.connect(lambda start, _n, res: self.settings_dialog.set_raw(start, res))
+        monitor.logMessage.connect(self.settings_dialog.append_log)
         monitor.writeDone.connect(self._on_write_done)
+
+        self._ago_timer = QTimer(self)
+        self._ago_timer.timeout.connect(self._update_status_text)
+        self._ago_timer.start(1000)
+        self._save_timer = QTimer(self)
+        self._save_timer.timeout.connect(self.history.save)
+        self._save_timer.start(5 * 60 * 1000)
 
     # ------------------------------------------------------------- builders
 
     def _build_header(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        self.station_combo = QComboBox()
-        self.station_combo.setMinimumWidth(300)
-        saved = self.settings.value("station/address", "")
-        if saved:
-            self.station_combo.addItem(f"{self.settings.value('station/name', saved)} (saved)", saved)
-        self.scan_btn = QPushButton("Scan")
-        self.scan_btn.clicked.connect(lambda: self.monitor.scan())
-        self.connect_btn = QPushButton("Connect")
-        self.connect_btn.clicked.connect(self._toggle_connect)
-        self.status = QLabel("Not connected")
-        self.status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        row.addWidget(self.station_combo)
-        row.addWidget(self.scan_btn)
-        row.addWidget(self.connect_btn)
-        row.addWidget(self.status, 1)
+        row.setSpacing(12)
+        row.addWidget(_StationPicture())
+        col = QVBoxLayout()
+        col.setSpacing(1)
+        self.title = QLabel("Bluetti PC")
+        f = self.title.font()
+        f.setPointSizeF(f.pointSizeF() * 1.35)
+        f.setBold(True)
+        self.title.setFont(f)
+        self.subtitle = QLabel("Starting…")
+        pal = self.subtitle.palette()
+        pal.setColor(self.subtitle.foregroundRole(), theme.muted(pal))
+        self.subtitle.setPalette(pal)
+        col.addWidget(self.title)
+        col.addWidget(self.subtitle)
+        row.addLayout(col, 1)
         return row
 
-    def _build_dashboard(self) -> QWidget:
-        w = QWidget()
-        lay = QVBoxLayout(w)
-        self.flow = PowerFlowWidget()
-        lay.addWidget(self.flow, 1)
-        self.summary = QLabel("")
-        self.summary.setAlignment(Qt.AlignCenter)
-        lay.addWidget(self.summary)
-        self.switch_box = QGroupBox("Outputs")
-        self.switch_layout = QHBoxLayout(self.switch_box)
-        self.switch_layout.addWidget(QLabel("Connect to a station to control its outputs."))
-        lay.addWidget(self.switch_box)
-        return w
-
-    def _build_history(self) -> QWidget:
-        self.series_in = QLineSeries(name="Input (W)")
-        self.series_out = QLineSeries(name="Output (W)")
-        self.series_soc = QLineSeries(name="Battery (%)")
-        self.series_in.setPen(QPen(CHARGE, 2))
-        self.series_out.setPen(QPen(DISCHARGE, 2))
-        self.series_soc.setPen(QPen(QColor("#3b82c4"), 2, Qt.DashLine))
-        chart = QChart()
-        chart.setTitle("Last hour")
-        for s in (self.series_in, self.series_out, self.series_soc):
-            chart.addSeries(s)
-        self.axis_t = QDateTimeAxis()
-        self.axis_t.setFormat("HH:mm")
-        self.axis_w = QValueAxis()
-        self.axis_w.setTitleText("W")
-        self.axis_w.setLabelFormat("%d")
-        self.axis_soc = QValueAxis()
-        self.axis_soc.setRange(0, 100)
-        self.axis_soc.setTitleText("%")
-        self.axis_soc.setLabelFormat("%d")
-        chart.addAxis(self.axis_t, Qt.AlignBottom)
-        chart.addAxis(self.axis_w, Qt.AlignLeft)
-        chart.addAxis(self.axis_soc, Qt.AlignRight)
-        for s in (self.series_in, self.series_out):
-            s.attachAxis(self.axis_t)
-            s.attachAxis(self.axis_w)
-        self.series_soc.attachAxis(self.axis_t)
-        self.series_soc.attachAxis(self.axis_soc)
-        if QApplication.palette().window().color().lightness() < 128:
-            chart.setTheme(QChart.ChartThemeDark)
-        view = QChartView(chart)
-        view.setRenderHint(QPainter.Antialiasing)
-        return view
-
-    def _build_details(self) -> QWidget:
-        self.details = QTableWidget(0, 2)
-        self.details.setHorizontalHeaderLabels(["Field", "Value"])
-        self.details.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.details.horizontalHeader().setStretchLastSection(True)
-        self.details.verticalHeader().hide()
-        self.details.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.info: dict = {}
-        return self.details
-
-    def _build_registers(self) -> QWidget:
-        w = QWidget()
-        lay = QVBoxLayout(w)
-        note = QLabel("Read raw Modbus registers, e.g. to explore what your model reports. "
-                      "Read-only: nothing is written to the station.")
-        note.setWordWrap(True)
-        lay.addWidget(note)
+    def _build_footer(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        self.reg_start = QSpinBox()
-        self.reg_start.setRange(0, 65535)
-        self.reg_start.setValue(100)
-        self.reg_count = QSpinBox()
-        self.reg_count.setRange(1, 64)
-        self.reg_count.setValue(50)
-        btn = QPushButton("Read")
-        btn.clicked.connect(self._read_registers)
-        row.addWidget(QLabel("Start"))
-        row.addWidget(self.reg_start)
-        row.addWidget(QLabel("Count"))
-        row.addWidget(self.reg_count)
-        row.addWidget(btn)
-        row.addStretch()
-        lay.addLayout(row)
-        self.reg_table = QTableWidget(0, 4)
-        self.reg_table.setHorizontalHeaderLabels(["Register", "Decimal", "Hex", "ASCII"])
-        self.reg_table.horizontalHeader().setStretchLastSection(True)
-        self.reg_table.verticalHeader().hide()
-        self.reg_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        lay.addWidget(self.reg_table)
-        return w
-
-    def _build_log(self) -> QWidget:
-        self.log = QPlainTextEdit()
-        self.log.setReadOnly(True)
-        self.log.setMaximumBlockCount(5000)
-        f = QFont("monospace")
-        f.setStyleHint(QFont.Monospace)
-        self.log.setFont(f)
-        return self.log
-
-    def _build_settings(self) -> QWidget:
-        w = QWidget()
-        form = QFormLayout(w)
-        self.interval = QSpinBox()
-        self.interval.setRange(1, 300)
-        self.interval.setSuffix(" s")
-        self.interval.setValue(int(self.settings.value("poll/interval", 3)))
-        self.interval.valueChanged.connect(self._interval_changed)
-        form.addRow("Update interval", self.interval)
-        self.auto_connect = QCheckBox("Connect to the saved station on start")
-        self.auto_connect.setChecked(self.settings.value("station/autoconnect", True, type=bool))
-        self.auto_connect.toggled.connect(lambda v: self.settings.setValue("station/autoconnect", v))
-        form.addRow(self.auto_connect)
-        self.close_to_tray = QCheckBox("Keep running in the system tray when the window is closed")
-        self.close_to_tray.setChecked(self.settings.value("ui/close_to_tray", True, type=bool))
-        self.close_to_tray.toggled.connect(lambda v: self.settings.setValue("ui/close_to_tray", v))
-        form.addRow(self.close_to_tray)
-        self.start_hidden = QCheckBox("Start minimized to the tray")
-        self.start_hidden.setChecked(self.settings.value("ui/start_hidden", False, type=bool))
-        self.start_hidden.toggled.connect(lambda v: self.settings.setValue("ui/start_hidden", v))
-        form.addRow(self.start_hidden)
-        about = QLabel(f"Bluetti PC {__version__}. Unofficial, not affiliated with BLUETTI.\n"
-                       "Close the BLUETTI phone app first: a station accepts one Bluetooth "
-                       "connection at a time.")
-        about.setWordWrap(True)
-        form.addRow(about)
-        return w
+        row.setSpacing(4)
+        self.dot = StatusDot()
+        row.addWidget(self.dot)
+        self.footer_text = QLabel("")
+        row.addWidget(self.footer_text, 1)
+        self.refresh_btn = IconButton(icons.refresh, "Refresh now")
+        self.refresh_btn.clicked.connect(self._refresh)
+        settings_btn = IconButton(icons.gear, "Settings")
+        settings_btn.clicked.connect(self.open_settings)
+        quit_btn = IconButton(icons.power, "Quit")
+        quit_btn.clicked.connect(self.quit)
+        for b in (self.refresh_btn, settings_btn, quit_btn):
+            row.addWidget(b)
+        return row
 
     def _build_tray(self) -> None:
         self.tray: QSystemTrayIcon | None = None
@@ -265,57 +193,112 @@ class MainWindow(QMainWindow):
         self.tray_status.setEnabled(False)
         menu.addAction(self.tray_status)
         menu.addSeparator()
-        show = menu.addAction("Show window")
-        show.triggered.connect(self.show_window)
-        quit_ = menu.addAction("Quit")
-        quit_.triggered.connect(self.quit)
+        menu.addAction("Show window").triggered.connect(self.show_window)
+        menu.addAction("Settings…").triggered.connect(self.open_settings)
+        menu.addAction("Quit").triggered.connect(self.quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._tray_activated)
         self.tray.setToolTip("Bluetti PC")
         self.tray.show()
 
-    # --------------------------------------------------------------- actions
+    def _connect_settings(self) -> None:
+        d = self.settings_dialog
+        d.scanRequested.connect(lambda: self.monitor.scan())
+        d.connectRequested.connect(self._use_station)
+        d.forgetRequested.connect(self._forget)
+        d.intervalChanged.connect(self._interval_changed)
+        d.rawReadRequested.connect(self.monitor.read_raw)
 
-    def _toggle_connect(self) -> None:
-        if self.monitor.state in (State.CONNECTED, State.CONNECTING, State.RECONNECTING):
-            self.monitor.disconnect_station()
-            return
-        data = self.station_combo.currentData()
-        if data is None:
-            self.monitor.scan()
-            return
-        if isinstance(data, int):
-            station = self.stations[data]
-            self.settings.setValue("station/address", station.address)
-            self.settings.setValue("station/name", station.name)
-            self.monitor.connect_station(station)
-        else:
-            self.monitor.connect_station(str(data))
+    # --------------------------------------------------------------- outputs
 
-    def _interval_changed(self, value: int) -> None:
-        self.settings.setValue("poll/interval", value)
-        self.monitor.interval = float(value)
+    def _clear_layout(self, layout) -> None:
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+            elif item.layout():
+                self._clear_layout(item.layout())
 
-    def _read_registers(self) -> None:
-        self.monitor.read_raw(self.reg_start.value(), self.reg_count.value())
+    def _build_switches(self, available: list[str]) -> None:
+        self._clear_layout(self.switch_rows)
+        self._switches.clear()
+        for field, label, _attr in OUTPUTS:
+            row = QHBoxLayout()
+            text = QLabel(label)
+            f = text.font()
+            f.setPointSizeF(f.pointSizeF() * 1.08)
+            text.setFont(f)
+            row.addWidget(text, 1)
+            switch = ToggleSwitch()
+            switch.setEnabled(False)  # until a reading tells us the state
+            if field in available:
+                switch.toggled.connect(lambda on, f=field: self._switch_toggled(f, on))
+                self._switches[field] = switch
+            else:
+                text.setEnabled(False)
+            row.addWidget(switch)
+            self.switch_rows.addLayout(row)
 
     def _switch_toggled(self, field: str, on: bool) -> None:
         if self._updating_switches:
             return
-        label = SWITCH_LABELS.get(field, field)
+        label = dict((f, l) for f, l, _ in OUTPUTS)[field]
         if not on:
             answer = QMessageBox.question(
                 self, "Turn off?", f"Turn off {label}? Anything plugged into it loses power.")
             if answer != QMessageBox.Yes:
                 self._set_switch_quietly(field, True)
                 return
-        self._switch_boxes[field].setEnabled(False)
+        self._switches[field].setEnabled(False)
         self.monitor.set_switch(field, on)
 
     def _set_switch_quietly(self, field: str, value: bool) -> None:
         self._updating_switches = True
-        self._switch_boxes[field].setChecked(value)
+        self._switches[field].setChecked(value)
         self._updating_switches = False
+
+    def _set_info_rows(self, rows: list[tuple[str, str]]) -> None:
+        self._clear_layout(self.info_rows)
+        for label, value in rows:
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label), 1)
+            v = QLabel(value)
+            row.addWidget(v)
+            self.info_rows.addLayout(row)
+
+    # --------------------------------------------------------------- actions
+
+    def _use_station(self, station: FoundStation) -> None:
+        self.settings.setValue("station/address", station.address)
+        self.settings.setValue("station/name", station.name)
+        self.settings.setValue("station/model", station.model)
+        self.settings_dialog.refresh_current()
+        self._pick_first = False
+        self.monitor.connect_station(station)
+
+    def _forget(self) -> None:
+        self.monitor.disconnect_station()
+        self._pick_first = True
+        self.reading = None
+        self.flow.set_reading(None)
+        self.monitor.scan()
+
+    def _interval_changed(self, value: int) -> None:
+        self.monitor.interval = float(value)
+        self.chart.plot.interval = float(value)
+
+    def _refresh(self) -> None:
+        if self.state == State.CONNECTED:
+            self.monitor.poll_now()
+        elif self.settings.value("station/address", ""):
+            self.monitor.connect_station(str(self.settings.value("station/address")))
+        else:
+            self.monitor.scan()
+
+    def open_settings(self) -> None:
+        self.settings_dialog.show()
+        self.settings_dialog.raise_()
+        self.settings_dialog.activateWindow()
 
     def show_window(self) -> None:
         self.showNormal()
@@ -332,13 +315,13 @@ class MainWindow(QMainWindow):
     def quit(self) -> None:
         self._quitting = True
         self.close()
-        QApplication.quit()
 
     def closeEvent(self, event) -> None:
-        if not self._quitting and self.tray and self.close_to_tray.isChecked():
+        if not self._quitting and self.tray and self.settings_dialog.close_to_tray.isChecked():
             event.ignore()
             self.hide()
             return
+        self.history.save()
         self.settings.sync()
         event.accept()
         QApplication.quit()
@@ -346,151 +329,100 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------------- slots
 
     def _on_stations(self, stations: list) -> None:
-        self.stations = stations
-        current = self.station_combo.currentData()
-        self.station_combo.clear()
-        saved = self.settings.value("station/address", "")
-        select = 0
-        for i, s in enumerate(stations):
-            enc = " · encrypted" if s.encrypted else ""
-            self.station_combo.addItem(f"{display_name(s.model)}: {s.name} ({s.rssi} dBm{enc})", i)
-            if s.address == saved or s.address == current:
-                select = i
-        if not stations and saved:
-            self.station_combo.addItem(f"{self.settings.value('station/name', saved)} (saved)", saved)
-        self.station_combo.setCurrentIndex(select)
+        self.settings_dialog.set_stations(stations)
+        if self._pick_first and stations and self.state in (State.IDLE, State.SCANNING, State.ERROR):
+            self._use_station(stations[0])
 
     def _on_state(self, state: str, message: str) -> None:
-        self.status.setText(message)
-        busy = state in (State.CONNECTED, State.CONNECTING, State.RECONNECTING)
-        self.connect_btn.setText("Disconnect" if busy else "Connect")
-        self.station_combo.setEnabled(not busy)
-        self.scan_btn.setEnabled(state != State.SCANNING)
-        self.flow.set_connected(state == State.CONNECTED)
-        if state == State.CONNECTED:
-            station = self.monitor.station
-            if station and self.station_combo.count() == 0:
-                self.station_combo.addItem(f"{display_name(station.model)}: {station.name}", station.address)
-            self._build_switches()
-        elif not busy:
-            self._clear_switches()
+        self.state, self.state_message = state, message
+        station = self.monitor.station
+        if station:
+            self.title.setText(f"Bluetti {display_name(station.model)}")
+            self.settings.setValue("station/model", station.model)
+        connected = state == State.CONNECTED
+        self.flow.set_connected(connected)
+        if connected:
+            self._build_switches(self.monitor.switches)
+        elif state in (State.IDLE, State.ERROR):
+            self._build_switches([])
+        self.dot.set_color({
+            State.CONNECTED: theme.GREEN,
+            State.CONNECTING: theme.ORANGE,
+            State.RECONNECTING: theme.ORANGE,
+            State.SCANNING: theme.ORANGE,
+            State.ERROR: theme.RED,
+        }.get(state, theme.muted(self.palette())))
+        self._update_status_text()
         if self.tray:
             self.tray_status.setText(message or state)
-            if state != State.CONNECTED:
+            if not connected:
                 self.tray.setIcon(battery_icon(None, False))
                 self.tray.setToolTip(f"Bluetti PC: {message}")
 
-    def _build_switches(self) -> None:
-        self._clear_switches(hint=False)
-        # Only the outputs: other writable settings (eco mode, power lifting...)
-        # are shown read-only in Details, to keep accidental changes off the dashboard.
-        fields = [f for f in ("ctrl_ac", "ctrl_dc") if f in self.monitor.switches]
-        if not fields:
-            self.switch_layout.addWidget(QLabel("This model has no switchable outputs."))
-            return
-        for field in fields:
-            box = QCheckBox(SWITCH_LABELS[field])
-            box.toggled.connect(lambda on, f=field: self._switch_toggled(f, on))
-            box.setEnabled(False)  # until the first reading tells us the state
-            self._switch_boxes[field] = box
-            self.switch_layout.addWidget(box)
-        self.switch_layout.addStretch()
-
-    def _clear_switches(self, hint: bool = True) -> None:
-        self._switch_boxes.clear()
-        while self.switch_layout.count():
-            item = self.switch_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        if hint:
-            self.switch_layout.addWidget(QLabel("Connect to a station to control its outputs."))
+    def _update_status_text(self) -> None:
+        if self.state == State.CONNECTED and self.last_update:
+            ago = int(time.time() - self.last_update)
+            text = "Updated just now" if ago < 2 else f"Updated {ago} s ago" if ago < 120 \
+                else f"Updated {ago // 60} min ago"
+        else:
+            text = self.state_message or "Not connected"
+        self.footer_text.setText(text)
+        station = self.monitor.station
+        if self.state == State.CONNECTED and station:
+            enc = " · encrypted" if station.encrypted else ""
+            self.subtitle.setText(f"{station.name}{enc}")
+        else:
+            self.subtitle.setText(self.state_message or "Not connected")
 
     def _on_reading(self, r: Reading) -> None:
         self.reading = r
+        self.last_update = time.time()
         self.flow.set_reading(r)
-        eta = r.eta()
-        parts = [f"In {format_power(r.total_in)}", f"Out {format_power(r.total_out)}"]
-        if eta and eta[0] != "charged":
-            parts.append(f"{format_minutes(eta[1])} to {eta[0]}")
-        self.summary.setText("   ·   ".join(parts) + f"   ·   updated {time.strftime('%H:%M:%S')}")
+        self.history.add(r.total_in, r.total_out, r.soc)
+        self.chart.refresh()
+        self._update_status_text()
 
         values = {"total_battery_percent": r.soc, "ac_input_power": r.ac_in, "dc_input_power": r.dc_in,
                   "ac_output_power": r.ac_out, "dc_output_power": r.dc_out, "ctrl_ac": r.ac_on,
                   "ctrl_dc": r.dc_on, "ac_input_voltage": r.grid_voltage}
         values.update(r.extra)
-        for field, box in self._switch_boxes.items():
+        for field, switch in self._switches.items():
             state = values.get(field)
             if isinstance(state, bool):
-                if box.isChecked() != state:
+                if switch.isChecked() != state:
                     self._set_switch_quietly(field, state)
-                box.setEnabled(True)
+                switch.setEnabled(True)
 
-        self._fill_details(values)
-        self._add_history(r)
+        rows = []
+        mode = r.extra.get("ac_output_mode")
+        if mode is not None:
+            rows.append(("AC mode", AC_MODES.get(getattr(mode, "name", str(mode)), _enum_text(mode))))
+        charging = r.extra.get("ctrl_charging_mode")
+        if charging is not None:
+            rows.append(("Charging mode", _enum_text(charging)))
+        self._set_info_rows(rows)
+
+        if self.settings_dialog.isVisible():
+            self.settings_dialog.set_values(values)
 
         if self.tray:
-            charging = r.total_in > r.total_out + 30
-            self.tray.setIcon(battery_icon(r.soc, charging))
+            charging_now = r.total_in > r.total_out + 30
+            self.tray.setIcon(battery_icon(r.soc, charging_now))
             soc = "—" if r.soc is None else f"{r.soc:.0f}%"
-            self.tray.setToolTip(f"{display_name(r.model)}  {soc}\n"
+            self.tray.setToolTip(f"Bluetti {display_name(r.model)}  {soc}\n"
                                  f"+{format_power(r.total_in)}  −{format_power(r.total_out)}")
             self.tray_status.setText(f"{soc}   +{format_power(r.total_in)}  −{format_power(r.total_out)}")
 
     def _on_info(self, info: dict) -> None:
-        self.info = info
-        name = info.get("device_type")
-        if name:
-            self._on_log(f"Station reports type {name}, serial {info.get('device_sn', '?')}")
-
-    def _fill_details(self, values: dict) -> None:
-        rows = [(k, v) for k, v in values.items() if v is not None]
-        rows += [(k, v) for k, v in self.info.items() if v not in (None, "")]
-        rows.sort(key=lambda kv: kv[0])
-        self.details.setRowCount(len(rows))
-        for i, (k, v) in enumerate(rows):
-            self.details.setItem(i, 0, QTableWidgetItem(k))
-            self.details.setItem(i, 1, QTableWidgetItem(_fmt_value(v)))
-
-    def _add_history(self, r: Reading) -> None:
-        now = time.time()
-        self.history.append((now, r.total_in, r.total_out, r.soc))
-        while self.history and self.history[0][0] < now - HISTORY_SECONDS:
-            self.history.popleft()
-        for series, idx in ((self.series_in, 1), (self.series_out, 2), (self.series_soc, 3)):
-            series.clear()
-            for row in self.history:
-                if row[idx] is not None:
-                    series.append(row[0] * 1000, row[idx])
-        self.axis_t.setRange(QDateTime.fromSecsSinceEpoch(int(now - HISTORY_SECONDS)),
-                             QDateTime.fromSecsSinceEpoch(int(now)))
-        peak = max([max(h[1], h[2]) for h in self.history] + [100])
-        self.axis_w.setRange(0, peak * 1.15)
-
-    def _on_raw(self, start: int, count: int, result) -> None:
-        if isinstance(result, str):
-            self.reg_table.setRowCount(1)
-            self.reg_table.setItem(0, 0, QTableWidgetItem(str(start)))
-            self.reg_table.setItem(0, 1, QTableWidgetItem(f"Error: {result}"))
-            return
-        n = len(result) // 2
-        self.reg_table.setRowCount(n)
-        for i in range(n):
-            word = result[2 * i:2 * i + 2]
-            value = int.from_bytes(word, "big")
-            text = "".join(chr(b) if 32 <= b < 127 else "·" for b in word)
-            for col, cell in enumerate((str(start + i), str(value), f"0x{value:04X}", text)):
-                self.reg_table.setItem(i, col, QTableWidgetItem(cell))
-
-    def _on_log(self, message: str) -> None:
-        self.log.appendPlainText(message)
+        self.settings_dialog.info = info
 
     def _on_write_done(self, field: str, ok: bool, message: str) -> None:
-        box = self._switch_boxes.get(field)
-        if box:
-            box.setEnabled(True)
+        switch = self._switches.get(field)
+        if switch:
+            switch.setEnabled(True)
         if not ok:
-            if box and self.reading:
-                state = getattr(self.reading, {"ctrl_ac": "ac_on", "ctrl_dc": "dc_on"}.get(field, ""), None)
-                if isinstance(state, bool):
-                    self._set_switch_quietly(field, state)
+            attr = dict((f, a) for f, _, a in OUTPUTS).get(field)
+            state = getattr(self.reading, attr, None) if self.reading and attr else None
+            if switch and isinstance(state, bool):
+                self._set_switch_quietly(field, state)
             QMessageBox.warning(self, "Could not switch", message)

@@ -1,22 +1,39 @@
-"""Power-flow diagram: inputs on the left, battery ring in the middle, outputs on the right.
+"""Power-flow diagram.
 
-Dots run along a line while power flows; more power, faster dots. Colors come
-from the widget palette plus two accents, so it reads in light and dark themes.
+Solar/DC and grid at the top, DC/USB and AC at the bottom, the battery gauge in
+the middle. A line runs from each node to the gauge; while power flows it takes
+the node's color and dots travel along it (towards the battery for inputs, away
+for outputs), faster with more power.
 """
 
 from __future__ import annotations
 
-import math
+import time
+from dataclasses import dataclass
+from typing import Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from ..reading import Reading, format_minutes, format_power
+from . import icons, theme
 
-CHARGE = QColor("#2e9e5b")    # power in / battery charging
-DISCHARGE = QColor("#e08a1e")  # power out
-LOW = QColor("#d64545")
+NODE_R = 23.0
+GAUGE_R = 60.0
+GAUGE_W = 11.0
+DOT_GAP = 16.0
+
+
+@dataclass
+class _Node:
+    label: str
+    watts: float | None
+    center: QPointF
+    is_input: bool
+    icon: Callable
+    top: bool
+    left: bool
 
 
 class PowerFlowWidget(QWidget):
@@ -24,12 +41,14 @@ class PowerFlowWidget(QWidget):
         super().__init__(parent)
         self.reading: Reading | None = None
         self.connected = False
-        self._phase = 0.0
-        self.setMinimumSize(420, 260)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self._offset = 0.0
+        self._pulse = 0.0
+        self._last = time.monotonic()
+        self.setMinimumSize(360, 250)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
-        self._timer.start(40)
+        self._timer.start(33)
 
     def set_reading(self, reading: Reading | None) -> None:
         self.reading = reading
@@ -40,126 +59,193 @@ class PowerFlowWidget(QWidget):
         self.update()
 
     def _tick(self) -> None:
-        if self.reading and (self.reading.total_in > 0 or self.reading.total_out > 0):
-            self._phase = (self._phase + 0.04) % 1.0
+        now = time.monotonic()
+        dt, self._last = now - self._last, now
+        r = self.reading
+        if r and (r.total_in > 0 or r.total_out > 0) and self.isVisible():
+            self._offset += dt
+            self._pulse = (self._pulse + dt / 2.2) % 1.0
             self.update()
 
-    # ---------------------------------------------------------------- paint
+    # ------------------------------------------------------------------ paint
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        pal = self.palette()
         w, h = self.width(), self.height()
         r = self.reading
-        pal = self.palette()
-        fg = pal.windowText().color()
-        muted = QColor(fg)
-        muted.setAlphaF(0.45)
-        card = pal.base().color()
+        cx, cy = w / 2, h / 2 + 2
+        lx, rx = NODE_R + 6, w - NODE_R - 6
+        ty, by = NODE_R + 6, h - NODE_R - 6
 
-        cx, cy = w / 2, h / 2
-        radius = min(w * 0.16, h * 0.36)
-        node_w, node_h = min(150.0, w * 0.27), 58.0
-        left_x, right_x = 12.0, w - node_w - 12
-        top_y, bot_y = cy - radius * 0.95 - node_h / 2, cy + radius * 0.95 - node_h / 2
-
+        grid_sub = "Grid"
+        if r and r.grid_voltage is not None:
+            grid_sub = f"Grid · {r.grid_voltage:.0f} V" if r.grid_voltage > 0 else "Grid off"
         nodes = [
-            ("Grid (AC in)", r.ac_in if r else None, QRectF(left_x, top_y, node_w, node_h), True,
-             self._voltage_text(r)),
-            ("Solar / DC in", r.dc_in if r else None, QRectF(left_x, bot_y, node_w, node_h), True, ""),
-            ("AC out", r.ac_out if r else None, QRectF(right_x, top_y, node_w, node_h), False,
-             self._switch_text(r.ac_on if r else None)),
-            ("DC / USB out", r.dc_out if r else None, QRectF(right_x, bot_y, node_w, node_h), False,
-             self._switch_text(r.dc_on if r else None)),
+            _Node("Solar / DC", r.dc_in if r else None, QPointF(lx, ty), True, icons.sun, True, True),
+            _Node(grid_sub, r.ac_in if r else None, QPointF(rx, ty), True, icons.plug, True, False),
+            _Node("DC / USB", r.dc_out if r else None, QPointF(lx, by), False, icons.usb, False, True),
+            _Node("AC", r.ac_out if r else None, QPointF(rx, by), False, None, False, False),
         ]
 
-        # Lines with moving dots.
-        for _label, watts, rect, is_input, _sub in nodes:
-            anchor = QPointF(rect.right(), rect.center().y()) if is_input else QPointF(rect.left(), rect.center().y())
-            angle = math.atan2(anchor.y() - cy, anchor.x() - cx)
-            ring = QPointF(cx + math.cos(angle) * (radius + 6), cy + math.sin(angle) * (radius + 6))
-            start, end = (anchor, ring) if is_input else (ring, anchor)
-            active = bool(watts and watts > 0)
-            color = (CHARGE if is_input else DISCHARGE) if active else muted
-            path = QPainterPath(start)
-            mid_x = (start.x() + end.x()) / 2
-            path.cubicTo(QPointF(mid_x, start.y()), QPointF(mid_x, end.y()), end)
-            p.setPen(QPen(color, 2.5 if active else 1.5, Qt.SolidLine if active else Qt.DashLine, Qt.RoundCap))
-            p.setBrush(Qt.NoBrush)
-            p.drawPath(path)
-            if active:
-                speed = 1 + min(watts, 2000) / 400
-                p.setPen(Qt.NoPen)
-                p.setBrush(color)
-                for k in range(3):
-                    t = (self._phase * speed + k / 3) % 1.0
-                    p.drawEllipse(path.pointAtPercent(t), 4, 4)
-
-        # Nodes.
-        for label, watts, rect, is_input, sub in nodes:
-            p.setPen(QPen(muted, 1))
-            p.setBrush(card)
-            p.drawRoundedRect(rect, 10, 10)
-            p.setPen(muted)
-            p.setFont(self._font(9))
-            p.drawText(rect.adjusted(10, 6, -10, 0), Qt.AlignLeft | Qt.AlignTop, label)
-            active = bool(watts and watts > 0)
-            p.setPen((CHARGE if is_input else DISCHARGE) if active else fg)
-            p.setFont(self._font(15, bold=True))
-            p.drawText(rect.adjusted(10, 0, -10, -6), Qt.AlignLeft | Qt.AlignBottom, format_power(watts))
-            if sub:
-                p.setPen(muted)
-                p.setFont(self._font(8))
-                p.drawText(rect.adjusted(10, 0, -10, -8), Qt.AlignRight | Qt.AlignBottom, sub)
-
-        # Battery ring.
-        ring_rect = QRectF(cx - radius, cy - radius, 2 * radius, 2 * radius)
-        p.setPen(QPen(muted, 10, Qt.SolidLine, Qt.FlatCap))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(ring_rect)
-        soc = r.soc if r and r.soc is not None else None
-        if soc is not None:
-            color = LOW if soc <= 15 else (CHARGE if r.total_in > r.total_out + 30 else fg)
-            p.setPen(QPen(color, 10, Qt.SolidLine, Qt.RoundCap))
-            p.drawArc(ring_rect, 90 * 16, int(-soc / 100 * 360 * 16))
-
-        p.setPen(fg)
-        p.setFont(self._font(int(radius * 0.28), bold=True))
-        text = f"{soc:.0f}%" if soc is not None else ("…" if self.connected else "—")
-        p.drawText(QRectF(cx - radius, cy - radius * 0.55, 2 * radius, radius * 0.8), Qt.AlignCenter, text)
-        p.setPen(muted)
-        p.setFont(self._font(10))
-        p.drawText(QRectF(cx - radius, cy + radius * 0.3, 2 * radius, radius * 0.4),
-                   Qt.AlignHCenter | Qt.AlignTop, self._eta_text(r))
+        for n in nodes:
+            self._draw_line(p, n, cx, cy)
+        for n in nodes:
+            self._draw_node(p, n)
+            self._draw_label(p, n)
+        self._draw_gauge(p, cx, cy)
         p.end()
 
-    @staticmethod
-    def _font(size: int, bold: bool = False) -> QFont:
-        f = QFont()
-        f.setPointSize(max(size, 6))
-        f.setBold(bold)
-        return f
+    def _path(self, n: _Node, cx: float, cy: float) -> QPainterPath:
+        """Node -> vertical -> rounded corner -> horizontal -> gauge side."""
+        line_y = cy - 13 if n.top else cy + 13
+        gauge_x = cx - GAUGE_R - 10 if n.left else cx + GAUGE_R + 10
+        start = QPointF(n.center.x(), n.center.y() + (NODE_R + 4 if n.top else -(NODE_R + 4)))
+        corner = min(16.0, abs(line_y - start.y()))
+        dir_y = 1 if n.top else -1
+        dir_x = 1 if n.left else -1
+        path = QPainterPath(start)
+        path.lineTo(start.x(), line_y - dir_y * corner)
+        path.quadTo(QPointF(start.x(), line_y), QPointF(start.x() + dir_x * corner, line_y))
+        path.lineTo(gauge_x, line_y)
+        return path
 
-    @staticmethod
-    def _eta_text(r: Reading | None) -> str:
+    def _active(self, n: _Node) -> bool:
+        return bool(n.watts and n.watts > 0)
+
+    def _color(self, n: _Node):
+        return theme.GREEN if n.is_input else theme.ORANGE
+
+    def _draw_line(self, p: QPainter, n: _Node, cx: float, cy: float) -> None:
+        path = self._path(n, cx, cy)
+        pal = self.palette()
+        if not self._active(n):
+            p.setPen(QPen(theme.faint(pal), 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
+            return
+        color = self._color(n)
+        p.setPen(QPen(theme.alpha(color, 0.30), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+        length = path.length()
+        speed = 14 + min(n.watts, 2500) / 2500 * 46  # px/s
+        shift = (self._offset * speed) % DOT_GAP
+        p.setPen(Qt.NoPen)
+        p.setBrush(color)
+        d = shift
+        while d < length:
+            # Inputs flow node -> battery (path direction), outputs the other way.
+            at = d if n.is_input else length - d
+            p.drawEllipse(path.pointAtPercent(path.percentAtLength(at)), 3.2, 3.2)
+            d += DOT_GAP
+
+    def _draw_node(self, p: QPainter, n: _Node) -> None:
+        pal = self.palette()
+        active = self._active(n)
+        color = self._color(n)
+        p.setPen(Qt.NoPen)
+        if active:
+            p.setBrush(theme.alpha(color, 0.28))
+            p.drawEllipse(n.center, NODE_R + 5, NODE_R + 5)
+            p.setBrush(color)
+            icon_color = QColor("#ffffff")
+        else:
+            p.setBrush(theme.faint(pal))
+            icon_color = theme.muted(pal)
+        p.drawEllipse(n.center, NODE_R, NODE_R)
+        box = QRectF(n.center.x() - NODE_R * 0.62, n.center.y() - NODE_R * 0.62, NODE_R * 1.24, NODE_R * 1.24)
+        if n.icon is None:
+            hole = color if active else pal.window().color()
+            icons.socket(p, box, icon_color, hole)
+        else:
+            n.icon(p, box, icon_color)
+
+    def _draw_label(self, p: QPainter, n: _Node) -> None:
+        pal = self.palette()
+        gap = NODE_R + 12
+        width = self.width() / 2 - gap - 20
+        if n.left:
+            rect_x, align = n.center.x() + gap, Qt.AlignLeft
+        else:
+            rect_x, align = n.center.x() - gap - width, Qt.AlignRight
+        value = format_power(n.watts) if n.watts is not None else "—"
+        p.setPen(theme.text(pal))
+        p.setFont(_font(19, QFont.Bold))
+        p.drawText(QRectF(rect_x, n.center.y() - 26, width, 28), align | Qt.AlignBottom, value)
+        p.setPen(theme.muted(pal))
+        p.setFont(_font(10.5))
+        p.drawText(QRectF(rect_x, n.center.y() + 3, width, 20), align | Qt.AlignTop, n.label)
+
+    def _draw_gauge(self, p: QPainter, cx: float, cy: float) -> None:
+        pal = self.palette()
+        r = self.reading
+        rect = QRectF(cx - GAUGE_R, cy - GAUGE_R, 2 * GAUGE_R, 2 * GAUGE_R)
+        start, sweep = 225 * 16, -270 * 16
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(theme.faint(pal), GAUGE_W, Qt.SolidLine, Qt.RoundCap))
+        p.drawArc(rect, start, sweep)
+
+        soc = r.soc if r else None
+        if soc is not None:
+            color = theme.RED if soc <= 15 else theme.GREEN
+            span = int(sweep * max(soc, 1) / 100)
+            p.setPen(QPen(color, GAUGE_W, Qt.SolidLine, Qt.RoundCap))
+            p.drawArc(rect, start, span)
+            if r.total_in > r.total_out + 30 and soc < 100:
+                # Charging: a lighter band sweeps along the filled arc.
+                band = 26 * 16
+                pos = start + int((span + band) * self._pulse) - band
+                lo, hi = max(pos, start + span), min(pos + band, start)
+                if hi > lo:
+                    p.setPen(QPen(QColor(255, 255, 255, 115),
+                                  GAUGE_W - 3, Qt.SolidLine, Qt.RoundCap))
+                    p.drawArc(rect, lo, hi - lo)
+
+        # Percentage: big number, small "%".
+        p.setPen(theme.text(pal))
+        big = _font(38, QFont.Bold)
+        small = _font(16, QFont.Bold)
+        num = f"{soc:.0f}" if soc is not None else ("…" if self.connected else "—")
+        p.setFont(big)
+        num_w = p.fontMetrics().horizontalAdvance(num)
+        p.setFont(small)
+        pct_w = p.fontMetrics().horizontalAdvance("%") if soc is not None else 0
+        x0 = cx - (num_w + pct_w + 2) / 2
+        baseline = cy + 8
+        p.setFont(big)
+        p.drawText(QPointF(x0, baseline), num)
+        if soc is not None:
+            p.setFont(small)
+            p.drawText(QPointF(x0 + num_w + 2, baseline), "%")
+
+        main, sub = self._eta_lines()
+        if main:
+            p.setFont(_font(11, QFont.Bold))
+            p.drawText(QRectF(cx - GAUGE_R, cy + 14, 2 * GAUGE_R, 18), Qt.AlignCenter, main)
+        if sub:
+            p.setPen(theme.muted(pal))
+            p.setFont(_font(10))
+            p.drawText(QRectF(cx - GAUGE_R, cy + 31, 2 * GAUGE_R, 16), Qt.AlignCenter, sub)
+
+    def _eta_lines(self) -> tuple[str, str]:
+        r = self.reading
         if r is None:
-            return ""
+            return ("", "")
         eta = r.eta()
         if eta is None:
             if r.reported_minutes:
-                return f"{format_minutes(round(r.reported_minutes))} left"
-            return "Idle"
+                return (format_minutes(round(r.reported_minutes)), "left")
+            return ("", "idle")
         kind, minutes = eta
         if kind == "charged":
-            return "Fully charged"
-        return f"{format_minutes(minutes)} to {kind}"
+            return ("Full", "")
+        return (format_minutes(minutes), "to full" if kind == "full" else "left")
 
-    @staticmethod
-    def _voltage_text(r: Reading | None) -> str:
-        if r is None or r.grid_voltage is None:
-            return ""
-        return f"{r.grid_voltage:.0f} V" if r.grid_voltage > 0 else "off"
 
-    @staticmethod
-    def _switch_text(on: bool | None) -> str:
-        return "" if on is None else ("ON" if on else "OFF")
+def _font(size: float, weight: QFont.Weight = QFont.Normal) -> QFont:
+    f = QFont()
+    f.setPointSizeF(size)
+    f.setWeight(weight)
+    return f
