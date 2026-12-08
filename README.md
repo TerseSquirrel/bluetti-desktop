@@ -81,8 +81,9 @@ OS. `.github/workflows/build.yml` runs the tests and builds all three on GitHub 
 ## Releases
 
 Pushing a tag that starts with `v` (for example `git tag v0.2 && git push origin v0.2`) builds all
-three and publishes them as a GitHub release. On Linux, make the downloaded file executable first
-(`chmod +x bluetti-desktop-linux-x86_64`).
+three and publishes them as a GitHub release. The Linux build is made on Ubuntu 22.04, so it runs on distributions with glibc 2.35 or newer
+(Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora 36+ and similar). Make the downloaded file
+executable first (`chmod +x bluetti-desktop-linux-x86_64`).
 
 ## Tests
 

@@ -25,7 +25,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Build on an old Ubuntu: the binary needs a glibc at least as new as the builder's.
+          - os: ubuntu-22.04
             asset: bluetti-desktop-linux-x86_64
           - os: windows-latest
             asset: bluetti-desktop-windows-x86_64.exe
