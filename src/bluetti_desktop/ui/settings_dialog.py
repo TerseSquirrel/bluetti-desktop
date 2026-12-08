@@ -17,7 +17,7 @@ from ..ble.scanner import FoundStation
 from ..devices import display_name
 from . import icons, theme
 
-PROJECT_URL = "https://github.com/tersesquirrel-dev/bluetti-desktop"
+PROJECT_URL = "https://github.com/TerseSquirrel/bluetti-desktop"
 
 
 def _fmt_value(v) -> str:

@@ -23,7 +23,7 @@ Unofficial, not affiliated with BLUETTI.
 ## Download
 
 Get the file for your system from the
-[latest release](https://github.com/tersesquirrel-dev/bluetti-desktop/releases/latest).
+[latest release](https://github.com/TerseSquirrel/bluetti-desktop/releases/latest).
 
 - **Windows 10/11:** `bluetti-desktop-windows-x86_64.exe`. The app isn't code-signed yet, so the
   first time you run it Windows shows *"Windows protected your PC"*. Click **More info**, then
