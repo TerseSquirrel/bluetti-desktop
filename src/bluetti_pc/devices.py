@@ -5,7 +5,8 @@ in a release yet. A real unit (firmware with BLE encryption, BMS 41275) answers
 with the same register layout as the Elite 100 V2: battery 102, time remaining
 104, power 140-146, grid voltage/current 1314/1315, AC output voltage 1511,
 output switches 2011/2012 and settings 2014-2023 all hold plausible values, so
-the Elite 100 V2 map is reused.
+the Elite 100 V2 map is reused. Writing the DC switch (2012) over the encrypted
+link was confirmed on the same unit: off, read back 0, on, read back 1.
 """
 
 from __future__ import annotations

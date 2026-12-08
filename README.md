@@ -19,8 +19,9 @@ Unofficial, not affiliated with BLUETTI.
 
 ## Supported stations
 
-Tested on hardware: **Elite 200 V2** (encrypted BLE). It turned out to use the Elite 100 V2
-register layout; see `src/bluetti_pc/devices.py`.
+Tested on hardware: **Elite 200 V2** (encrypted BLE). Readings and the DC output switch are
+confirmed on a real unit. It turned out to use the Elite 100 V2 register layout; see
+`src/bluetti_pc/devices.py`.
 
 Should work (register maps from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)):
 AC2A, AC2P, AC50B, AC60, AC60P, AC70, AC70P, AC180, AC180P, AC180T, AC200L, AC200M, AC200PL,
