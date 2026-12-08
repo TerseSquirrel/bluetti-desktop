@@ -355,12 +355,44 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         if not self._quitting and self.tray and self.settings_dialog.close_to_tray.isChecked():
             event.ignore()
+            if not self.settings.value("ui/tray_notice_shown", False, type=bool):
+                choice = self._tray_notice()
+                if choice == "quit":
+                    self.quit()
+                    return
+                if choice == "settings":
+                    self.open_settings()
+                    return
             self.hide()
             return
         self.history.save()
         self.settings.sync()
         event.accept()
         QApplication.quit()
+
+    def _tray_notice(self) -> str:
+        """First close to the tray: say the app keeps running. Returns keep, quit or settings."""
+        box = QMessageBox(QMessageBox.Information, "Still running in the tray",
+                          "<b>Bluetti Desktop keeps running in the system tray</b>", QMessageBox.NoButton, self)
+        box.setTextFormat(Qt.RichText)
+        box.setInformativeText(
+            "<p>Closing the window doesn't quit the app: it keeps watching your station from the "
+            "tray icon. Click the icon to bring the window back, or use its menu to quit.</p>"
+            "<p>To quit when the window is closed, turn off <i>Keep running in the system tray "
+            "when the window is closed</i> in Settings › General.</p>")
+        keep = box.addButton("Keep Running", QMessageBox.AcceptRole)
+        quit_btn = box.addButton("Quit", QMessageBox.DestructiveRole)
+        settings_btn = box.addButton("Settings…", QMessageBox.ActionRole)
+        box.setDefaultButton(keep)
+        box.setEscapeButton(keep)
+        box.exec()
+        self.settings.setValue("ui/tray_notice_shown", True)
+        clicked = box.clickedButton()
+        if clicked is quit_btn:
+            return "quit"
+        if clicked is settings_btn:
+            return "settings"
+        return "keep"
 
     # ---------------------------------------------------------------- slots
 

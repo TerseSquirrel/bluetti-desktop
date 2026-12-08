@@ -12,7 +12,8 @@ the station directly over Bluetooth LE, like the BLUETTI phone app does. No clou
   battery range, firmware version...).
 - **Registers:** read raw Modbus registers to explore what your model reports (read-only).
 - **System tray:** battery icon with level and power in the tooltip; keeps running when the
-  window is closed.
+  window is closed (you can turn that off in Settings). Only one copy runs at a time: starting
+  it again brings up the window of the one already running.
 - **Encrypted stations** (Elite 200 V2, AC180, AC70 and other newer firmware) are supported,
   including the output switches.
 - Reconnects automatically if the station goes out of range or restarts.

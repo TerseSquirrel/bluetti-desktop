@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from . import __version__
 from .monitor import StationMonitor
+from .single_instance import SingleInstance
 from .ui.main_window import MainWindow
 
 
@@ -26,9 +27,18 @@ def main() -> int:
     app.setDesktopFileName("bluetti-desktop")
     app.setQuitOnLastWindowClosed(False)
 
+    # One copy per user: a second launch just brings the running one's window up.
+    instance = SingleInstance()
+    if instance.notify_running():
+        print("Bluetti Desktop is already running; showing its window.", flush=True)
+        return 0
+    if not instance.listen():
+        logging.warning("Could not create the single-instance socket %s", instance.name)
+
     settings = QSettings()
     monitor = StationMonitor(interval=float(settings.value("poll/interval", 3)))
     window = MainWindow(monitor, settings)
+    instance.activated.connect(window.show_window)
     if "--verbose" in sys.argv or "-v" in sys.argv:
         monitor.logMessage.connect(lambda m: print(m, flush=True))
         monitor.stateChanged.connect(lambda st, m: print(f"[{st}] {m}", flush=True))
