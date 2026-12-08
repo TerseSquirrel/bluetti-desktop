@@ -50,16 +50,32 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
-      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
-      - name: Name the release file with its version (v0.2.0 -> 0.2.0, or the commit on branches)
+      - name: Version from the tag (v0.2.0 -> 0.2.0), or the commit on branches
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
           else
-            version="0.0.0-${GITHUB_SHA::7}"
+            echo "VERSION=0.0.0-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
           fi
-          asset="bluetti-desktop-$version-${{ matrix.platform }}"
+      - name: Write the version into the app, for its About section
+        # This runs after pip install, so a branch version such as 0.0.0-abc1234, which isn't
+        # valid for Python packaging, never reaches the package metadata.
+        shell: bash
+        run: |
+          python - <<'EOF'
+          import os, pathlib, re
+          p = pathlib.Path("src/bluetti_desktop/__init__.py")
+          s, n = re.subn(r'^__version__ = ".*"$', f'__version__ = "{os.environ["VERSION"]}"', p.read_text(), flags=re.M)
+          assert n == 1, "no __version__ line"
+          p.write_text(s)
+          EOF
+          grep '^__version__' src/bluetti_desktop/__init__.py
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
+      - name: Name the release file with its version
+        shell: bash
+        run: |
+          asset="bluetti-desktop-$VERSION-${{ matrix.platform }}"
           echo "ASSET=$asset" >> "$GITHUB_ENV"
           mkdir out
           case "${{ runner.os }}" in

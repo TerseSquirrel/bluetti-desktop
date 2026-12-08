@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "bluetti-desktop"
-version = "0.1.5"
+dynamic = ["version"]
 description = "Desktop monitor for Bluetti power stations over Bluetooth LE (Linux, Windows, macOS)"
 readme = "README.md"
 license = "GPL-2.0-or-later"
@@ -25,6 +25,9 @@ bluetti-desktop-cli = "bluetti_desktop.cli:main"
 
 [project.gui-scripts]
 bluetti-desktop = "bluetti_desktop.app:main"
+
+[tool.hatch.version]
+path = "src/bluetti_desktop/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/bluetti_desktop"]

@@ -97,7 +97,9 @@ OS. `.github/workflows/build.yml` runs the tests and builds all three on GitHub 
 ## Releases
 
 Pushing a tag that starts with `v` (for example `git tag v0.2 && git push origin v0.2`) builds all
-three and publishes them as a GitHub release. The Linux build is made on Ubuntu 22.04 so that it
+three and publishes them as a GitHub release. The version comes from the tag (`v0.2` becomes `0.2`):
+the workflow writes it into `src/bluetti_desktop/__init__.py`, which the About section shows and
+`pyproject.toml` reads, so there is nothing to bump by hand. The Linux build is made on Ubuntu 22.04 so that it
 runs on older distributions too (it needs a glibc at least as new as the builder's).
 
 ## Tests
