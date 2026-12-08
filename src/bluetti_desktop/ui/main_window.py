@@ -3,17 +3,23 @@ output switches, footer) and the system tray icon."""
 
 from __future__ import annotations
 
+import shutil
+import sys
 import time
 from enum import Enum
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSettings, QStandardPaths, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QProcess, QRectF, QSettings, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtGui import (
+    QAction, QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QPixmap,
+    QTextDocumentFragment,
+)
 from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
     QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
+from ..ble.availability import OFF, BluetoothProblem
 from ..ble.scanner import FoundStation
 from ..devices import display_name
 from ..history import History
@@ -34,6 +40,34 @@ AC_MODES = {
     "BYPASS_OUTPUT_D": "Grid passthrough",
     "LOAD_MATCHING": "Load matching",
 }
+
+# Programs that open Bluetooth settings on Linux desktops, tried in order.
+LINUX_BLUETOOTH_SETTINGS = [
+    ["blueman-manager"],                       # Linux Mint, Xfce, many others
+    ["cinnamon-settings", "bluetooth"],
+    ["gnome-control-center", "bluetooth"],
+    ["systemsettings", "kcm_bluetooth"],       # KDE Plasma
+    ["blueberry"],
+]
+
+
+def open_bluetooth_settings() -> bool:
+    """Open the system's Bluetooth settings. False if we don't know how."""
+    if sys.platform.startswith("win"):
+        return QDesktopServices.openUrl(QUrl("ms-settings:bluetooth"))
+    if sys.platform == "darwin":
+        return QDesktopServices.openUrl(
+            QUrl("x-apple.systempreferences:com.apple.BluetoothSettings"))
+    for cmd in LINUX_BLUETOOTH_SETTINGS:
+        if shutil.which(cmd[0]):
+            return QProcess.startDetached(cmd[0], cmd[1:])[0]
+    return False
+
+
+def can_open_bluetooth_settings() -> bool:
+    if sys.platform.startswith("win") or sys.platform == "darwin":
+        return True
+    return any(shutil.which(cmd[0]) for cmd in LINUX_BLUETOOTH_SETTINGS)
 
 
 def battery_icon(soc: float | None, charging: bool) -> QIcon:
@@ -88,6 +122,7 @@ class MainWindow(QMainWindow):
         self._switches: dict[str, ToggleSwitch] = {}
         self._updating_switches = False
         self._pick_first = not settings.value("station/address", "")
+        self._bt_box: QMessageBox | None = None
 
         data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
         self.history = History(data_dir / "history.json")
@@ -136,6 +171,7 @@ class MainWindow(QMainWindow):
         monitor.rawRead.connect(lambda start, _n, res: self.settings_dialog.set_raw(start, res))
         monitor.logMessage.connect(self.settings_dialog.append_log)
         monitor.writeDone.connect(self._on_write_done)
+        monitor.bluetoothChanged.connect(self._on_bluetooth)
 
         self._ago_timer = QTimer(self)
         self._ago_timer.timeout.connect(self._update_status_text)
@@ -426,3 +462,50 @@ class MainWindow(QMainWindow):
             if switch and isinstance(state, bool):
                 self._set_switch_quietly(field, state)
             QMessageBox.warning(self, "Could not switch", message)
+
+    def _on_bluetooth(self, problem: BluetoothProblem | None, retrying: bool) -> None:
+        """Tell the user, once, that Bluetooth is off or missing; clear it when it's back."""
+        if problem is None:
+            if self._bt_box is not None:
+                self._bt_box.close()
+            return
+        text = f"<p>{problem.advice}</p>"
+        if retrying:
+            text += "<p>Bluetti Desktop keeps checking and connects on its own once Bluetooth works.</p>"
+        if not self.isVisible() and self.tray:
+            # Running in the tray: a notification rather than a window out of nowhere.
+            plain = QTextDocumentFragment.fromHtml(problem.advice).toPlainText()
+            self.tray.showMessage(problem.title, plain, QSystemTrayIcon.Warning, 15000)
+            return
+        if self._bt_box is not None:
+            self._bt_box.close()
+        box = QMessageBox(QMessageBox.Warning, problem.title, f"<b>{problem.title}</b>",
+                          QMessageBox.NoButton, self)
+        box.setInformativeText(text)
+        box.setTextFormat(Qt.RichText)
+        box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        box.setWindowModality(Qt.NonModal)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        settings_btn = None
+        if problem.kind == OFF and can_open_bluetooth_settings():
+            settings_btn = box.addButton("Bluetooth Settings", QMessageBox.ActionRole)
+        retry_btn = box.addButton("Try Again", QMessageBox.AcceptRole)
+        box.addButton(QMessageBox.Close)
+        box.setDefaultButton(retry_btn)
+
+        def clicked(button) -> None:
+            if button is settings_btn:
+                open_bluetooth_settings()
+            elif button is retry_btn:
+                # Forget the problem so the popup comes back if it's still there.
+                self.monitor.bluetooth_problem = None
+                self._refresh()
+
+        def finished(_result: int) -> None:
+            if self._bt_box is box:
+                self._bt_box = None
+
+        box.buttonClicked.connect(clicked)
+        box.finished.connect(finished)
+        self._bt_box = box
+        box.show()

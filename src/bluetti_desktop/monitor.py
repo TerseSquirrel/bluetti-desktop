@@ -17,6 +17,7 @@ from typing import Any
 
 from PySide6.QtCore import QObject, Signal
 
+from .ble.availability import BluetoothProblem, bluetooth_problem
 from .ble.client import StationClient, StationError
 from .ble.scanner import FoundStation, find, scan
 from .devices import build_device, display_name
@@ -40,6 +41,11 @@ class StationMonitor(QObject):
     rawRead = Signal(int, int, object)    # start, count, bytes | str(error)
     logMessage = Signal(str)
     writeDone = Signal(str, bool, str)    # field, ok, message
+    # A BluetoothProblem when Bluetooth becomes unusable (sent once per problem),
+    # None when it works again; the bool says whether we keep retrying on our own.
+    bluetoothChanged = Signal(object, bool)
+
+    BLUETOOTH_RETRY = 5.0  # seconds between checks while Bluetooth is unusable
 
     def __init__(self, interval: float = 3.0):
         super().__init__()
@@ -51,6 +57,7 @@ class StationMonitor(QObject):
         self._want_connected = False
         self._poll_task: asyncio.Task | None = None
         self._wake: asyncio.Event | None = None
+        self.bluetooth_problem: BluetoothProblem | None = None
 
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._run_loop, name="ble", daemon=True)
@@ -121,6 +128,20 @@ class StationMonitor(QObject):
     def _log(self, message: str) -> None:
         self.logMessage.emit(f"{time.strftime('%H:%M:%S')}  {message}")
 
+    def _bluetooth_down(self, problem: BluetoothProblem, retrying: bool) -> None:
+        status = f"{problem.title}. Waiting for Bluetooth…" if retrying else f"{problem.title}."
+        self._set_state(State.ERROR, status)
+        if problem != self.bluetooth_problem:
+            self._log(f"Bluetooth unavailable: {problem.detail or problem.kind}")
+            self.bluetooth_problem = problem
+            self.bluetoothChanged.emit(problem, retrying)
+
+    def _bluetooth_up(self) -> None:
+        if self.bluetooth_problem is not None:
+            self._log("Bluetooth is available again")
+            self.bluetooth_problem = None
+            self.bluetoothChanged.emit(None, False)
+
     async def _scan(self, seconds: float) -> None:
         if self.state in (State.CONNECTING, State.CONNECTED):
             # One radio: scanning while connected works on most stacks but
@@ -133,9 +154,14 @@ class StationMonitor(QObject):
         try:
             stations = await scan(seconds)
         except Exception as err:  # bleak raises backend-specific errors
+            problem = bluetooth_problem(err)
+            if problem:
+                self._bluetooth_down(problem, retrying=False)
+                return
             self._log(f"Scan failed: {err}")
             self._set_state(State.ERROR, f"Bluetooth scan failed: {err}")
             return
+        self._bluetooth_up()
         self._log(f"Found {len(stations)} station(s)")
         self.stationsFound.emit(stations)
         if self.state == State.SCANNING:
@@ -145,20 +171,36 @@ class StationMonitor(QObject):
     async def _connect(self, target: FoundStation | str) -> None:
         await self._disconnect()
         self._want_connected = True
-        if isinstance(target, str):
-            self._set_state(State.CONNECTING, f"Looking for {target}…")
-            found = await find(target)
+        self._poll_task = asyncio.get_running_loop().create_task(self._run(target))
+
+    async def _resolve(self, address: str) -> FoundStation | None:
+        """Scan for the station at ``address``, waiting while Bluetooth is unusable."""
+        while self._want_connected:
+            self._set_state(State.CONNECTING, f"Looking for {address}…")
+            try:
+                found = await find(address)
+            except Exception as err:
+                problem = bluetooth_problem(err)
+                if problem is None:
+                    raise
+                self._bluetooth_down(problem, retrying=True)
+                await asyncio.sleep(self.BLUETOOTH_RETRY)
+                continue
+            self._bluetooth_up()
             if found is None:
-                self._set_state(State.ERROR, f"Station {target} not found. Is it on and in range?")
+                self._set_state(State.ERROR, f"Station {address} not found. Is it on and in range?")
                 self._want_connected = False
-                return
-            target = found
-        self.station = target
-        self._device = build_device(target.model)
+            return found
+        return None
+
+    def _use(self, station: FoundStation) -> bool:
+        self.station = station
+        self._device = build_device(station.model)
         if self._device is None:
-            self._set_state(State.ERROR, f"Unsupported model {target.model}")
-            return
-        self._poll_task = asyncio.get_running_loop().create_task(self._run())
+            self._set_state(State.ERROR, f"Unsupported model {station.model}")
+            self._want_connected = False
+            return False
+        return True
 
     async def _disconnect(self) -> None:
         self._want_connected = False
@@ -187,25 +229,49 @@ class StationMonitor(QObject):
         await client.connect()
         return client
 
-    async def _run(self) -> None:
+    async def _run(self, target: FoundStation | str) -> None:
+        try:
+            await self._run_station(target)
+        except asyncio.CancelledError:
+            raise
+        except Exception as err:
+            self._log(f"Internal error: {err!r}")
+            self._set_state(State.ERROR, f"Error: {err}")
+
+    async def _run_station(self, target: FoundStation | str) -> None:
         """Connect, poll until told to stop, reconnect with backoff on failure."""
-        station = self.station
-        assert station is not None and self._device is not None
-        name = display_name(station.model)
+        if isinstance(target, FoundStation):
+            address, station = target.address, target
+        else:
+            address, station = target, None
         backoff = 3.0
         first = True
         while self._want_connected:
+            if station is None:
+                station = await self._resolve(address)
+                if station is None:
+                    return
+            if self.station is not station and not self._use(station):
+                return
+            name = display_name(station.model)
             self._set_state(State.CONNECTING if first else State.RECONNECTING,
                             f"Connecting to {name}…")
             try:
                 self._client = await self._open()
             except StationError as err:
+                problem = bluetooth_problem(err)
+                if problem:
+                    self._bluetooth_down(problem, retrying=True)
+                    await asyncio.sleep(self.BLUETOOTH_RETRY)
+                    station = None  # the adapter's device list is gone; find it again
+                    continue
                 self._log(str(err))
                 self._set_state(State.RECONNECTING, f"{err} Retrying in {backoff:.0f} s…")
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 60)
                 first = False
                 continue
+            self._bluetooth_up()
             backoff = 3.0
             first = False
             enc = " (encrypted)" if self._client.is_encrypted else ""

@@ -17,6 +17,8 @@ from ..ble.scanner import FoundStation
 from ..devices import display_name
 from . import icons, theme
 
+PROJECT_URL = "https://github.com/tersesquirrel-dev/bluetti-desktop"
+
 
 def _fmt_value(v) -> str:
     if isinstance(v, Enum):
@@ -184,6 +186,11 @@ class SettingsDialog(QDialog):
         about.lay.addWidget(_hint("Unofficial, not affiliated with BLUETTI. Talks to the station "
                                   "directly over Bluetooth LE; no cloud, no account. "
                                   "GPL-2.0-or-later."))
+        link = QLabel(f'<a href="{PROJECT_URL}">{PROJECT_URL.removeprefix("https://")}</a>')
+        link.setOpenExternalLinks(True)
+        link.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        link.setToolTip("Source code, releases and issue tracker")
+        about.lay.addWidget(link)
         lay.addWidget(about)
         lay.addStretch()
         return w
