@@ -39,6 +39,13 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e '.[dev]'
+      - name: Install the libraries Qt's X11 plugin needs, so PyInstaller bundles them
+        if: runner.os == 'Linux'
+        # Desktops such as Linux Mint don't ship these, and Qt won't start on X11 without them.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
       - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
       - name: Name the release file
         shell: bash
