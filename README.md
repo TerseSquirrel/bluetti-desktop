@@ -99,7 +99,8 @@ and responses arrive as notifications on `FF01`. Newer firmware first runs a key
 
 ## Credits and license
 
-GPL-2.0-or-later (see `LICENSE`). Inspired by
-[bluetti-mac](https://github.com/boglab33/bluetti-mac) (GPL-2.0). Register maps and the
+GPL-2.0-or-later (see `LICENSE`). Based on
+[bluetti-mac](https://github.com/boglab33/bluetti-mac) (GPL-2.0-or-later), Copyright (C) 2026
+Bohdan Labudiak (boglab33) and bluetti-mac contributors. Register maps and the
 encryption handshake come from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)
 (MIT), which builds on [bluetti_mqtt](https://github.com/nhurman/bluetti_mqtt) (MIT).
