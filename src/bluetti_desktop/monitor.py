@@ -188,7 +188,9 @@ class StationMonitor(QObject):
                 continue
             self._bluetooth_up()
             if found is None:
-                self._set_state(State.ERROR, f"Station {address} not found. Is it on and in range?")
+                self._log(f"Station {address} not found")
+                self._set_state(State.ERROR, "Can't find your station. Make sure it's on, in range, "
+                                             "and not connected to the BLUETTI phone app.")
                 self._want_connected = False
             return found
         return None

@@ -41,6 +41,15 @@ AC_MODES = {
     "LOAD_MATCHING": "Load matching",
 }
 
+# Short footer text while not connected; the header shows the full message.
+FOOTER_STATUS = {
+    State.SCANNING: "Scanning…",
+    State.CONNECTING: "Connecting…",
+    State.RECONNECTING: "Reconnecting…",
+    State.ERROR: "Not connected",
+    State.IDLE: "Not connected",
+}
+
 # Programs that open Bluetooth settings on Linux desktops, tried in order.
 LINUX_BLUETOOTH_SETTINGS = [
     ["blueman-manager"],                       # Linux Mint, Xfce, many others
@@ -194,6 +203,8 @@ class MainWindow(QMainWindow):
         f.setBold(True)
         self.title.setFont(f)
         self.subtitle = QLabel("Starting…")
+        # Status messages can be long ("not found…", Bluetooth problems): wrap, don't clip.
+        self.subtitle.setWordWrap(True)
         pal = self.subtitle.palette()
         pal.setColor(self.subtitle.foregroundRole(), theme.muted(pal))
         self.subtitle.setPalette(pal)
@@ -208,6 +219,7 @@ class MainWindow(QMainWindow):
         self.dot = StatusDot()
         row.addWidget(self.dot)
         self.footer_text = QLabel("")
+        self.footer_text.setMinimumWidth(0)
         row.addWidget(self.footer_text, 1)
         self.refresh_btn = IconButton(icons.refresh, "Refresh now")
         self.refresh_btn.clicked.connect(self._refresh)
@@ -354,17 +366,19 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:
         if not self._quitting and self.tray and self.settings_dialog.close_to_tray.isChecked():
-            event.ignore()
+            choice = "keep"
             if not self.settings.value("ui/tray_notice_shown", False, type=bool):
                 choice = self._tray_notice()
-                if choice == "quit":
-                    self.quit()
-                    return
+            if choice == "quit":
+                # Quit from this same close: Qt ignores a close() made while closing.
+                self._quitting = True
+            else:
+                event.ignore()
                 if choice == "settings":
                     self.open_settings()
-                    return
-            self.hide()
-            return
+                else:
+                    self.hide()
+                return
         self.history.save()
         self.settings.sync()
         event.accept()
@@ -433,8 +447,10 @@ class MainWindow(QMainWindow):
             text = "Updated just now" if ago < 2 else f"Updated {ago} s ago" if ago < 120 \
                 else f"Updated {ago // 60} min ago"
         else:
-            text = self.state_message or "Not connected"
+            # The full message is in the header; the footer just names the state.
+            text = FOOTER_STATUS.get(self.state, "Not connected")
         self.footer_text.setText(text)
+        self.footer_text.setToolTip("" if self.state == State.CONNECTED else self.state_message)
         station = self.monitor.station
         if self.state == State.CONNECTED and station:
             enc = " · encrypted" if station.encrypted else ""
