@@ -25,13 +25,13 @@ Unofficial, not affiliated with BLUETTI.
 Get the file for your system from the
 [latest release](https://github.com/TerseSquirrel/bluetti-desktop/releases/latest).
 
-- **Windows 10/11:** `bluetti-desktop-windows-x86_64.exe`. The app isn't code-signed yet, so the
+- **Windows 10/11:** `bluetti-desktop-<version>-windows-x86_64.exe`. The app isn't code-signed yet, so the
   first time you run it Windows shows *"Windows protected your PC"*. Click **More info**, then
   **Run anyway**. If your browser blocks the download, choose **Keep** from its download list.
-- **Linux:** `bluetti-desktop-linux-x86_64`. Make it executable
-  (`chmod +x bluetti-desktop-linux-x86_64`) and run it. It runs on distributions with glibc 2.35
+- **Linux:** `bluetti-desktop-<version>-linux-x86_64`. Make it executable
+  (`chmod +x bluetti-desktop-*-linux-x86_64`) and run it. It runs on distributions with glibc 2.35
   or newer: Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora 36+ and similar.
-- **macOS (Apple silicon):** `bluetti-desktop-macos-arm64.zip`. Unzip it and move
+- **macOS (Apple silicon):** `bluetti-desktop-<version>-macos-arm64.zip`. Unzip it and move
   *Bluetti Desktop* to Applications. It isn't signed either: the first time, macOS refuses to
   open it. Go to System Settings › Privacy & Security and click **Open Anyway**.
 

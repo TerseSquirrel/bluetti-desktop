@@ -31,11 +31,11 @@ jobs:
         include:
           # Build on an old Ubuntu: the binary needs a glibc at least as new as the builder's.
           - os: ubuntu-22.04
-            asset: bluetti-desktop-linux-x86_64
+            platform: linux-x86_64
           - os: windows-latest
-            asset: bluetti-desktop-windows-x86_64.exe
+            platform: windows-x86_64.exe
           - os: macos-latest
-            asset: bluetti-desktop-macos-arm64.zip
+            platform: macos-arm64.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -51,19 +51,26 @@ jobs:
           sudo apt-get install -y -qq libxcb-cursor0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxkbcommon-x11-0
       - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
-      - name: Name the release file
+      - name: Name the release file with its version (v0.2.0 -> 0.2.0, or the commit on branches)
         shell: bash
         run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-${GITHUB_SHA::7}"
+          fi
+          asset="bluetti-desktop-$version-${{ matrix.platform }}"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
           mkdir out
           case "${{ runner.os }}" in
-            Linux)   cp dist/bluetti-desktop "out/${{ matrix.asset }}" ;;
-            Windows) cp dist/bluetti-desktop.exe "out/${{ matrix.asset }}" ;;
-            macOS)   ditto -c -k --keepParent "dist/Bluetti Desktop.app" "out/${{ matrix.asset }}" ;;
+            Linux)   cp dist/bluetti-desktop "out/$asset" ;;
+            Windows) cp dist/bluetti-desktop.exe "out/$asset" ;;
+            macOS)   ditto -c -k --keepParent "dist/Bluetti Desktop.app" "out/$asset" ;;
           esac
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.asset }}
-          path: out/${{ matrix.asset }}
+          name: ${{ env.ASSET }}
+          path: out/${{ env.ASSET }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
