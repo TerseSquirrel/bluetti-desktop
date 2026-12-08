@@ -1,4 +1,4 @@
-# PyInstaller spec: one-folder app for Linux/Windows, .app bundle on macOS.
+# PyInstaller spec: a single executable on Linux and Windows, a .app bundle on macOS.
 #   pyinstaller packaging/bluetti-desktop.spec
 import sys
 
@@ -14,15 +14,16 @@ a = Analysis(
               "PySide6.QtQml", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtPdf"],
 )
 pyz = PYZ(a.pure)
-exe = EXE(
-    pyz, a.scripts, [],
-    exclude_binaries=True,
-    name="bluetti-desktop",
-    console=False,
-)
-coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-desktop")
 
 if sys.platform == "darwin":
+    # macOS apps are bundles; a one-file binary inside a .app only slows startup.
+    exe = EXE(
+        pyz, a.scripts, [],
+        exclude_binaries=True,
+        name="bluetti-desktop",
+        console=False,
+    )
+    coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-desktop")
     app = BUNDLE(
         coll,
         name="Bluetti Desktop.app",
@@ -33,4 +34,11 @@ if sys.platform == "darwin":
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
         },
+    )
+else:
+    exe = EXE(
+        pyz, a.scripts, a.binaries, a.datas, [],
+        name="bluetti-desktop",
+        console=False,
+        upx=False,
     )

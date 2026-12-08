@@ -24,7 +24,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-latest
+            asset: bluetti-desktop-linux-x86_64
+          - os: windows-latest
+            asset: bluetti-desktop-windows-x86_64.exe
+          - os: macos-latest
+            asset: bluetti-desktop-macos-arm64.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +39,36 @@ jobs:
           python-version: "3.13"
       - run: pip install -e '.[dev]'
       - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
+      - name: Name the release file
+        shell: bash
+        run: |
+          mkdir out
+          case "${{ runner.os }}" in
+            Linux)   cp dist/bluetti-desktop "out/${{ matrix.asset }}" ;;
+            Windows) cp dist/bluetti-desktop.exe "out/${{ matrix.asset }}" ;;
+            macOS)   ditto -c -k --keepParent "dist/Bluetti Desktop.app" "out/${{ matrix.asset }}" ;;
+          esac
       - uses: actions/upload-artifact@v4
         with:
-          name: bluetti-desktop-${{ runner.os }}
-          path: dist/
+          name: ${{ matrix.asset }}
+          path: out/${{ matrix.asset }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Bluetti Desktop $GITHUB_REF_NAME" \
+            --generate-notes

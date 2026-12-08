@@ -71,9 +71,16 @@ what that register does.
 .venv/bin/pyinstaller --noconfirm packaging/bluetti-desktop.spec
 ```
 
-This produces `dist/bluetti-desktop/` (Linux, Windows) or `dist/Bluetti Desktop.app` (macOS). PyInstaller
-does not cross-compile, so build on each OS. `.github/workflows/build.yml` runs the tests and
-builds all three on GitHub Actions. On Linux, `packaging/bluetti-desktop.desktop` adds a launcher entry.
+This produces a single executable, `dist/bluetti-desktop` (Linux) or `dist/bluetti-desktop.exe`
+(Windows), or `dist/Bluetti Desktop.app` (macOS). PyInstaller does not cross-compile, so build on each
+OS. `.github/workflows/build.yml` runs the tests and builds all three on GitHub Actions. On Linux,
+`packaging/bluetti-desktop.desktop` adds a launcher entry.
+
+## Releases
+
+Pushing a tag that starts with `v` (for example `git tag v0.2 && git push origin v0.2`) builds all
+three and publishes them as a GitHub release. On Linux, make the downloaded file executable first
+(`chmod +x bluetti-desktop-linux-x86_64`).
 
 ## Tests
 
