@@ -21,7 +21,8 @@ def main() -> int:
     logging.getLogger("bluetti_bt_lib").setLevel(logging.WARNING)
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Bluetti Desktop")
+    app.setApplicationName("Bluetti Desktop")  # keep: QSettings path is org + app name; renaming it would drop saved settings
+    app.setApplicationDisplayName("Bluetti Monitor")
     app.setOrganizationName("bluetti-desktop")
     app.setApplicationVersion(__version__)
     app.setDesktopFileName("bluetti-desktop")
@@ -30,7 +31,7 @@ def main() -> int:
     # One copy per user: a second launch just brings the running one's window up.
     instance = SingleInstance()
     if instance.notify_running():
-        print("Bluetti Desktop is already running; showing its window.", flush=True)
+        print("Bluetti Monitor is already running; showing its window.", flush=True)
         return 0
     if not instance.listen():
         logging.warning("Could not create the single-instance socket %s", instance.name)

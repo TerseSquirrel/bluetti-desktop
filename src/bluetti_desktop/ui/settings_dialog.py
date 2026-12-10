@@ -88,7 +88,7 @@ class SettingsDialog(QDialog):
         self.settings = settings
         self.stations: list[FoundStation] = []
         self.info: dict = {}
-        self.setWindowTitle("Bluetti Desktop Settings")
+        self.setWindowTitle("Bluetti Monitor Settings")
         self.resize(480, 640)
         lay = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -182,7 +182,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(sec)
         lay.addWidget(_heading("About"))
         about = _Section()
-        about.lay.addWidget(QLabel(f"Bluetti Desktop {__version__}"))
+        about.lay.addWidget(QLabel(f"Bluetti Monitor {__version__}"))
         about.lay.addWidget(_hint("Unofficial, not affiliated with BLUETTI. Talks to the station "
                                   "directly over Bluetooth LE; no cloud, no account. "
                                   "GPL-2.0-or-later."))
