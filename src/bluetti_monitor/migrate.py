@@ -14,9 +14,10 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QSettings, QStandardPaths
+from PySide6.QtCore import QSettings, QStandardPaths
 
 OLD_ORG = "bluetti-desktop"
 OLD_APP = "Bluetti Desktop"
@@ -24,17 +25,9 @@ OLD_APP = "Bluetti Desktop"
 log = logging.getLogger(__name__)
 
 
-def _app_data_dir(org: str, app: str) -> Path:
-    """AppDataLocation as it would be under the given organization and application names."""
-    core = QCoreApplication.instance()
-    cur_org, cur_app = core.organizationName(), core.applicationName()
-    core.setOrganizationName(org)
-    core.setApplicationName(app)
-    try:
-        return Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
-    finally:
-        core.setOrganizationName(cur_org)
-        core.setApplicationName(cur_app)
+def old_data_dir(new_dir: Path, old_org: str = OLD_ORG, old_app: str = OLD_APP) -> Path:
+    """AppDataLocation is <base>/<organization>/<application> on Linux, Windows and macOS."""
+    return new_dir.parent.parent / old_org / old_app
 
 
 def _remove_if_empty(path: Path) -> None:
@@ -44,8 +37,23 @@ def _remove_if_empty(path: Path) -> None:
         pass
 
 
+def _remove_registry_keys(org: str, app: str) -> None:
+    """Delete HKCU\\Software\\<org>\\<app>, then the org key. DeleteKey refuses keys with subkeys."""
+    import winreg
+
+    for sub in (rf"Software\{org}\{app}", rf"Software\{org}"):
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+        except OSError:
+            pass
+
+
 def migrate_settings(new: QSettings, old: QSettings) -> bool:
-    """Copy every old key into empty new settings, then clear the old ones. True if it copied."""
+    """Copy every old key into empty new settings, then remove the old ones. True if it copied."""
+    # With fallbacks on, allKeys() also lists keys from fallback locations; on macOS
+    # that includes the global domain (AppleLanguages, AppleLocale, ...).
+    new.setFallbacksEnabled(False)
+    old.setFallbacksEnabled(False)
     keys = old.allKeys()
     if not keys or new.allKeys():
         return False
@@ -54,10 +62,13 @@ def migrate_settings(new: QSettings, old: QSettings) -> bool:
     new.sync()
     old.clear()
     old.sync()
-    path = Path(old.fileName())
-    if path.is_file():  # INI/plist file; on Windows fileName() is a registry path
-        path.unlink(missing_ok=True)
-        _remove_if_empty(path.parent)
+    if old.format() == QSettings.NativeFormat and sys.platform == "win32":
+        _remove_registry_keys(old.organizationName(), old.applicationName())
+    else:
+        path = Path(old.fileName())
+        if path.is_file():  # INI or plist file
+            path.unlink(missing_ok=True)
+            _remove_if_empty(path.parent)
     return True
 
 
@@ -77,7 +88,7 @@ def migrate_old_name() -> None:
         if migrate_settings(QSettings(), QSettings(OLD_ORG, OLD_APP)):
             log.info("Moved settings from %s/%s", OLD_ORG, OLD_APP)
         new_dir = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
-        if migrate_data_dir(new_dir, _app_data_dir(OLD_ORG, OLD_APP)):
+        if migrate_data_dir(new_dir, old_data_dir(new_dir)):
             log.info("Moved app data to %s", new_dir)
     except Exception:  # never stop the app from starting over a migration
         log.exception("Could not carry over settings from the old app name")
