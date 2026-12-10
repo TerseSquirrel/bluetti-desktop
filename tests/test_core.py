@@ -2,10 +2,10 @@ from decimal import Decimal
 
 from bluetti_bt_lib.registers import ReadableRegisters
 
-from bluetti_desktop.ble.client import encrypted_frame_length, hexsum, is_challenge
-from bluetti_desktop.ble.scanner import encrypted_from_advert
-from bluetti_desktop.devices import build_device, capacity_wh, display_name, model_from_name
-from bluetti_desktop.reading import Reading, format_minutes, format_power, plan_reads
+from bluetti_monitor.ble.client import encrypted_frame_length, hexsum, is_challenge
+from bluetti_monitor.ble.scanner import encrypted_from_advert
+from bluetti_monitor.devices import build_device, capacity_wh, display_name, model_from_name
+from bluetti_monitor.reading import Reading, format_minutes, format_power, plan_reads
 
 
 def test_model_from_name():

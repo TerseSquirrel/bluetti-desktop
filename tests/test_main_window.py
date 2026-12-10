@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import QSettings, QStandardPaths, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from bluetti_desktop.monitor import State
+from bluetti_monitor.monitor import State
 
 
 @pytest.fixture
@@ -12,10 +12,10 @@ def window(monkeypatch):
     QStandardPaths.setTestModeEnabled(True)  # keep real settings and history untouched
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
-    from bluetti_desktop.monitor import StationMonitor
-    from bluetti_desktop.ui.main_window import MainWindow
+    from bluetti_monitor.monitor import StationMonitor
+    from bluetti_monitor.ui.main_window import MainWindow
 
-    settings = QSettings("bluetti-desktop-test", "Main Window Test")
+    settings = QSettings("bluetti-monitor-test", "Main Window Test")
     settings.clear()
     monitor = StationMonitor()
     win = MainWindow(monitor, settings)

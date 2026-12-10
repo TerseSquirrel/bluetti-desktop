@@ -5,7 +5,7 @@ import pytest
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtNetwork import QLocalServer
 
-from bluetti_desktop.single_instance import SingleInstance, server_name
+from bluetti_monitor.single_instance import SingleInstance, server_name
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def app():
 
 @pytest.fixture
 def name():
-    n = f"bluetti-desktop-test-{uuid.uuid4().hex[:8]}"
+    n = f"bluetti-monitor-test-{uuid.uuid4().hex[:8]}"
     yield n
     QLocalServer.removeServer(n)
 
@@ -53,5 +53,5 @@ def test_stale_socket_is_replaced(app, name):
 
 def test_server_name_is_per_user():
     n = server_name()
-    assert n.startswith("bluetti-desktop-") and len(n) > len("bluetti-desktop-")
+    assert n.startswith("bluetti-monitor-") and len(n) > len("bluetti-monitor-")
     assert "/" not in n and "\\" not in n

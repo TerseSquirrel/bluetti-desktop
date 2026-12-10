@@ -65,22 +65,22 @@ jobs:
         run: |
           python - <<'EOF'
           import os, pathlib, re
-          p = pathlib.Path("src/bluetti_desktop/__init__.py")
+          p = pathlib.Path("src/bluetti_monitor/__init__.py")
           s, n = re.subn(r'^__version__ = ".*"$', f'__version__ = "{os.environ["VERSION"]}"', p.read_text(), flags=re.M)
           assert n == 1, "no __version__ line"
           p.write_text(s)
           EOF
-          grep '^__version__' src/bluetti_desktop/__init__.py
-      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-desktop.spec
+          grep '^__version__' src/bluetti_monitor/__init__.py
+      - run: pyinstaller --noconfirm --distpath dist --workpath build packaging/bluetti-monitor.spec
       - name: Name the release file with its version
         shell: bash
         run: |
-          asset="bluetti-desktop-$VERSION-${{ matrix.platform }}"
+          asset="bluetti-monitor-$VERSION-${{ matrix.platform }}"
           echo "ASSET=$asset" >> "$GITHUB_ENV"
           mkdir out
           case "${{ runner.os }}" in
-            Linux)   cp dist/bluetti-desktop "out/$asset" ;;
-            Windows) cp dist/bluetti-desktop.exe "out/$asset" ;;
+            Linux)   cp dist/bluetti-monitor "out/$asset" ;;
+            Windows) cp dist/bluetti-monitor.exe "out/$asset" ;;
             macOS)   ditto -c -k --keepParent "dist/Bluetti Monitor.app" "out/$asset" ;;
           esac
       - uses: actions/upload-artifact@v7
@@ -105,5 +105,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Bluetti Monitor for Desktop $GITHUB_REF_NAME" \
+            --title "Bluetti Monitor $GITHUB_REF_NAME" \
             --generate-notes

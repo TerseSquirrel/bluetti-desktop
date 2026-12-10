@@ -4,11 +4,11 @@ import time
 import pytest
 from bleak.exc import BleakDBusError, BleakError
 
-from bluetti_desktop.ble import availability
-from bluetti_desktop.ble.availability import (
+from bluetti_monitor.ble import availability
+from bluetti_monitor.ble.availability import (
     DENIED, NO_ADAPTER, NO_BLE, NO_SERVICE, OFF, BluetoothProblem, bluetooth_problem,
 )
-from bluetti_desktop.ble.client import StationError
+from bluetti_monitor.ble.client import StationError
 
 needs_bleak2 = pytest.mark.skipif(availability.BleakBluetoothNotAvailableError is None,
                                   reason="bleak < 2")
@@ -71,7 +71,7 @@ def test_every_kind_has_title_and_advice():
 
 def test_monitor_waits_for_bluetooth(monkeypatch, qapp_or_skip):
     """Bluetooth off at start: one notice, keep retrying, then carry on when it's back."""
-    from bluetti_desktop import monitor as monitor_mod
+    from bluetti_monitor import monitor as monitor_mod
 
     calls = []
 

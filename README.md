@@ -1,4 +1,4 @@
-# Bluetti Monitor for Desktop
+# Bluetti Monitor
 
 A desktop monitor for Bluetti power stations on **Linux, Windows and macOS**. It talks to
 the station directly over Bluetooth LE, like the BLUETTI phone app does. No cloud, no account.
@@ -25,13 +25,13 @@ Unofficial, not affiliated with BLUETTI.
 Get the file for your system from the
 [latest release](https://github.com/TerseSquirrel/bluetti-desktop/releases/latest).
 
-- **Windows 10/11:** `bluetti-desktop-<version>-windows-x86_64.exe`. The app isn't code-signed yet, so the
+- **Windows 10/11:** `bluetti-monitor-<version>-windows-x86_64.exe`. The app isn't code-signed yet, so the
   first time you run it Windows shows *"Windows protected your PC"*. Click **More info**, then
   **Run anyway**. If your browser blocks the download, choose **Keep** from its download list.
-- **Linux:** `bluetti-desktop-<version>-linux-x86_64`. Make it executable
-  (`chmod +x bluetti-desktop-*-linux-x86_64`) and run it. It runs on distributions with glibc 2.35
+- **Linux:** `bluetti-monitor-<version>-linux-x86_64`. Make it executable
+  (`chmod +x bluetti-monitor-*-linux-x86_64`) and run it. It runs on distributions with glibc 2.35
   or newer: Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora 36+ and similar.
-- **macOS (Apple silicon):** `bluetti-desktop-<version>-macos-arm64.zip`. Unzip it and move
+- **macOS (Apple silicon):** `bluetti-monitor-<version>-macos-arm64.zip`. Unzip it and move
   *Bluetti Monitor* to Applications. It isn't signed either: the first time, macOS refuses to
   open it. Go to System Settings › Privacy & Security and click **Open Anyway**.
 
@@ -39,7 +39,7 @@ Get the file for your system from the
 
 Tested on hardware: **Elite 200 V2** (encrypted BLE). Readings and the DC output switch are
 confirmed on a real unit. It turned out to use the Elite 100 V2 register layout; see
-`src/bluetti_desktop/devices.py`.
+`src/bluetti_monitor/devices.py`.
 
 Should work (register maps from [bluetti-bt-lib](https://github.com/Patrick762/bluetti-bt-lib)):
 AC2A, AC2P, AC50B, AC60, AC60P, AC70, AC70P, AC180, AC180P, AC180T, AC200L, AC200M, AC200PL,
@@ -55,11 +55,11 @@ Needs Python 3.10–3.13 (PySide6 does not ship wheels for 3.14+ yet).
 ```bash
 uv venv --python 3.13 .venv            # or: python3.13 -m venv .venv
 uv pip install --python .venv/bin/python -e '.[dev]'
-.venv/bin/bluetti-desktop                   # GUI   (add --verbose to log to the terminal)
-.venv/bin/bluetti-desktop-cli scan          # CLI
+.venv/bin/bluetti-monitor                   # GUI   (add --verbose to log to the terminal)
+.venv/bin/bluetti-monitor-cli scan          # CLI
 ```
 
-On Windows use `.venv\Scripts\bluetti-desktop.exe`.
+On Windows use `.venv\Scripts\bluetti-monitor.exe`.
 
 ### Platform notes
 
@@ -73,32 +73,32 @@ On Windows use `.venv\Scripts\bluetti-desktop.exe`.
 ## Command line
 
 ```bash
-bluetti-desktop-cli scan                                 # list nearby stations
-bluetti-desktop-cli read  B0:81:84:D1:4B:02              # all known fields, once
-bluetti-desktop-cli read  B0:81:84:D1:4B:02 --repeat 10  # poll
-bluetti-desktop-cli dump  B0:81:84:D1:4B:02 100 50       # raw registers 100-149
-bluetti-desktop-cli -v read                              # show BLE traffic (TX/RX frames)
+bluetti-monitor-cli scan                                 # list nearby stations
+bluetti-monitor-cli read  B0:81:84:D1:4B:02              # all known fields, once
+bluetti-monitor-cli read  B0:81:84:D1:4B:02 --repeat 10  # poll
+bluetti-monitor-cli dump  B0:81:84:D1:4B:02 100 50       # raw registers 100-149
+bluetti-monitor-cli -v read                              # show BLE traffic (TX/RX frames)
 ```
 
-`bluetti-desktop-cli write ADDRESS REGISTER VALUE` writes a register. Only use it if you know
+`bluetti-monitor-cli write ADDRESS REGISTER VALUE` writes a register. Only use it if you know
 what that register does.
 
 ## Build a standalone app
 
 ```bash
-.venv/bin/pyinstaller --noconfirm packaging/bluetti-desktop.spec
+.venv/bin/pyinstaller --noconfirm packaging/bluetti-monitor.spec
 ```
 
-This produces a single executable, `dist/bluetti-desktop` (Linux) or `dist/bluetti-desktop.exe`
+This produces a single executable, `dist/bluetti-monitor` (Linux) or `dist/bluetti-monitor.exe`
 (Windows), or `dist/Bluetti Monitor.app` (macOS). PyInstaller does not cross-compile, so build on each
 OS. `.github/workflows/build.yml` runs the tests and builds all three on GitHub Actions. On Linux,
-`packaging/bluetti-desktop.desktop` adds a launcher entry.
+`packaging/bluetti-monitor.desktop` adds a launcher entry.
 
 ## Releases
 
 Pushing a tag that starts with `v` (for example `git tag v0.2 && git push origin v0.2`) builds all
 three and publishes them as a GitHub release. The version comes from the tag (`v0.2` becomes `0.2`):
-the workflow writes it into `src/bluetti_desktop/__init__.py`, which the About section shows and
+the workflow writes it into `src/bluetti_monitor/__init__.py`, which the About section shows and
 `pyproject.toml` reads, so there is nothing to bump by hand. The Linux build is made on Ubuntu 22.04 so that it
 runs on older distributions too (it needs a glibc at least as new as the builder's).
 
