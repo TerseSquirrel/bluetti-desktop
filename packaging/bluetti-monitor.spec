@@ -1,5 +1,5 @@
 # PyInstaller spec: a single executable on Linux and Windows, a .app bundle on macOS.
-#   pyinstaller packaging/bluetti-desktop.spec
+#   pyinstaller packaging/bluetti-monitor.spec
 import sys
 
 from PyInstaller.utils.hooks import collect_submodules
@@ -20,14 +20,14 @@ if sys.platform == "darwin":
     exe = EXE(
         pyz, a.scripts, [],
         exclude_binaries=True,
-        name="bluetti-desktop",
+        name="bluetti-monitor",
         console=False,
     )
-    coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-desktop")
+    coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-monitor")
     app = BUNDLE(
         coll,
         name="Bluetti Monitor.app",
-        bundle_identifier="io.github.bluetti-desktop",
+        bundle_identifier="io.github.bluetti-monitor",
         info_plist={
             "NSBluetoothAlwaysUsageDescription":
                 "Bluetti Monitor reads your power station's status over Bluetooth.",
@@ -38,7 +38,7 @@ if sys.platform == "darwin":
 else:
     exe = EXE(
         pyz, a.scripts, a.binaries, a.datas, [],
-        name="bluetti-desktop",
+        name="bluetti-monitor",
         console=False,
         upx=False,
     )

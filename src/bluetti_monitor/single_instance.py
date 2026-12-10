@@ -16,7 +16,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 SHOW = b"show\n"
 
 
-def server_name(app_id: str = "bluetti-desktop") -> str:
+def server_name(app_id: str = "bluetti-monitor") -> str:
     """Per-user name: named pipes on Windows are shared by every user."""
     try:
         user = getpass.getuser()

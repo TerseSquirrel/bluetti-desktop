@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtWidgets import QApplication
 
 from . import __version__
+from .migrate import migrate_old_name
 from .monitor import StationMonitor
 from .single_instance import SingleInstance
 from .ui.main_window import MainWindow
@@ -21,11 +22,11 @@ def main() -> int:
     logging.getLogger("bluetti_bt_lib").setLevel(logging.WARNING)
 
     app = QApplication(sys.argv)
-    app.setApplicationName("Bluetti Desktop")  # keep: QSettings path is org + app name; renaming it would drop saved settings
+    app.setApplicationName("Bluetti Monitor")
     app.setApplicationDisplayName("Bluetti Monitor")
-    app.setOrganizationName("bluetti-desktop")
+    app.setOrganizationName("bluetti-monitor")
     app.setApplicationVersion(__version__)
-    app.setDesktopFileName("bluetti-desktop")
+    app.setDesktopFileName("bluetti-monitor")
     app.setQuitOnLastWindowClosed(False)
 
     # One copy per user: a second launch just brings the running one's window up.
@@ -36,6 +37,7 @@ def main() -> int:
     if not instance.listen():
         logging.warning("Could not create the single-instance socket %s", instance.name)
 
+    migrate_old_name()  # settings and history saved under the app's old name
     settings = QSettings()
     monitor = StationMonitor(interval=float(settings.value("poll/interval", 3)))
     window = MainWindow(monitor, settings)

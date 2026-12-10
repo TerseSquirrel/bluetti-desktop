@@ -2,9 +2,9 @@
 Type=Application
 Name=Bluetti Monitor
 Comment=Monitor a Bluetti power station over Bluetooth
-Exec=bluetti-desktop
+Exec=bluetti-monitor
 Icon=battery
 Terminal=false
 Categories=Utility;Monitor;
 Keywords=bluetti;battery;power station;solar;
-StartupWMClass=bluetti-desktop
+StartupWMClass=bluetti-monitor
