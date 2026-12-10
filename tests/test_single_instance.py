@@ -33,8 +33,8 @@ def test_nothing_running(app, name):
 
 
 @pytest.mark.xfail(sys.platform == "win32", strict=False,
-                   reason="named pipe: the SHOW message is lost when both ends share one process; "
-                          "unverified whether a real second launch on Windows is affected")
+                   reason="named pipe: the SHOW message is lost when both ends share one process. "
+                          "A real second launch (two processes) on Windows works, checked by hand 2026-12-10.")
 def test_second_instance_shows_the_first(app, name):
     first = SingleInstance(name)
     assert first.listen()
