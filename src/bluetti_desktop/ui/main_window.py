@@ -136,7 +136,7 @@ class MainWindow(QMainWindow):
         data_dir = Path(QStandardPaths.writableLocation(QStandardPaths.AppDataLocation))
         self.history = History(data_dir / "history.json")
 
-        self.setWindowTitle("Bluetti Desktop")
+        self.setWindowTitle("Bluetti Monitor")
         self.setWindowIcon(battery_icon(80, False))
 
         self.settings_dialog = SettingsDialog(settings, self)
@@ -197,7 +197,7 @@ class MainWindow(QMainWindow):
         row.addWidget(_StationPicture())
         col = QVBoxLayout()
         col.setSpacing(1)
-        self.title = QLabel("Bluetti Desktop")
+        self.title = QLabel("Bluetti Monitor")
         f = self.title.font()
         f.setPointSizeF(f.pointSizeF() * 1.35)
         f.setBold(True)
@@ -246,7 +246,7 @@ class MainWindow(QMainWindow):
         menu.addAction("Quit").triggered.connect(self.quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._tray_activated)
-        self.tray.setToolTip("Bluetti Desktop")
+        self.tray.setToolTip("Bluetti Monitor")
         self.tray.show()
 
     def _connect_settings(self) -> None:
@@ -387,7 +387,7 @@ class MainWindow(QMainWindow):
     def _tray_notice(self) -> str:
         """First close to the tray: say the app keeps running. Returns keep, quit or settings."""
         box = QMessageBox(QMessageBox.Information, "Still running in the tray",
-                          "<b>Bluetti Desktop keeps running in the system tray</b>", QMessageBox.NoButton, self)
+                          "<b>Bluetti Monitor keeps running in the system tray</b>", QMessageBox.NoButton, self)
         box.setTextFormat(Qt.RichText)
         box.setInformativeText(
             "<p>Closing the window doesn't quit the app: it keeps watching your station from the "
@@ -439,7 +439,7 @@ class MainWindow(QMainWindow):
             self.tray_status.setText(message or state)
             if not connected:
                 self.tray.setIcon(battery_icon(None, False))
-                self.tray.setToolTip(f"Bluetti Desktop: {message}")
+                self.tray.setToolTip(f"Bluetti Monitor: {message}")
 
     def _update_status_text(self) -> None:
         if self.state == State.CONNECTED and self.last_update:
@@ -519,7 +519,7 @@ class MainWindow(QMainWindow):
             return
         text = f"<p>{problem.advice}</p>"
         if retrying:
-            text += "<p>Bluetti Desktop keeps checking and connects on its own once Bluetooth works.</p>"
+            text += "<p>Bluetti Monitor keeps checking and connects on its own once Bluetooth works.</p>"
         if not self.isVisible() and self.tray:
             # Running in the tray: a notification rather than a window out of nowhere.
             plain = QTextDocumentFragment.fromHtml(problem.advice).toPlainText()

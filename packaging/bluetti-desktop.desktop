@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Bluetti Desktop
+Name=Bluetti Monitor
 Comment=Monitor a Bluetti power station over Bluetooth
 Exec=bluetti-desktop
 Icon=battery

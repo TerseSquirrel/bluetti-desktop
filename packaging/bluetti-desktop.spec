@@ -26,11 +26,11 @@ if sys.platform == "darwin":
     coll = COLLECT(exe, a.binaries, a.datas, name="bluetti-desktop")
     app = BUNDLE(
         coll,
-        name="Bluetti Desktop.app",
+        name="Bluetti Monitor.app",
         bundle_identifier="io.github.bluetti-desktop",
         info_plist={
             "NSBluetoothAlwaysUsageDescription":
-                "Bluetti Desktop reads your power station's status over Bluetooth.",
+                "Bluetti Monitor reads your power station's status over Bluetooth.",
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
         },

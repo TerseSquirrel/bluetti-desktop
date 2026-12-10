@@ -1,9 +1,9 @@
-# Bluetti Desktop
+# Bluetti Monitor for Desktop
 
 A desktop monitor for Bluetti power stations on **Linux, Windows and macOS**. It talks to
 the station directly over Bluetooth LE, like the BLUETTI phone app does. No cloud, no account.
 
-<p align="center"><img src="docs/screenshot.png" alt="Bluetti Desktop showing an Elite 200 V2 at 99%" width="420"></p>
+<p align="center"><img src="docs/screenshot.png" alt="Bluetti Monitor showing an Elite 200 V2 at 99%" width="420"></p>
 
 - **Dashboard:** battery level, power in (grid, solar/DC) and out (AC, DC/USB) as an
   animated power-flow diagram, time to full/empty, AC and DC output switches.
@@ -32,7 +32,7 @@ Get the file for your system from the
   (`chmod +x bluetti-desktop-*-linux-x86_64`) and run it. It runs on distributions with glibc 2.35
   or newer: Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora 36+ and similar.
 - **macOS (Apple silicon):** `bluetti-desktop-<version>-macos-arm64.zip`. Unzip it and move
-  *Bluetti Desktop* to Applications. It isn't signed either: the first time, macOS refuses to
+  *Bluetti Monitor* to Applications. It isn't signed either: the first time, macOS refuses to
   open it. Go to System Settings › Privacy & Security and click **Open Anyway**.
 
 ## Supported stations
@@ -90,7 +90,7 @@ what that register does.
 ```
 
 This produces a single executable, `dist/bluetti-desktop` (Linux) or `dist/bluetti-desktop.exe`
-(Windows), or `dist/Bluetti Desktop.app` (macOS). PyInstaller does not cross-compile, so build on each
+(Windows), or `dist/Bluetti Monitor.app` (macOS). PyInstaller does not cross-compile, so build on each
 OS. `.github/workflows/build.yml` runs the tests and builds all three on GitHub Actions. On Linux,
 `packaging/bluetti-desktop.desktop` adds a launcher entry.
 

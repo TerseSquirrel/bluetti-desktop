@@ -63,7 +63,7 @@ class BluetoothProblem:
                     "Bluetooth settings. If it stays off, it may be blocked; unblock it in a "
                     f"terminal with:{_cmd('rfkill unblock bluetooth')}")
         if self.kind == NO_ADAPTER:
-            hint = ("Bluetti Desktop needs Bluetooth to talk to the station. If this computer "
+            hint = ("Bluetti Monitor needs Bluetooth to talk to the station. If this computer "
                     "has none, a USB Bluetooth adapter (Bluetooth 4.0 or newer) works.")
             if win:
                 return hint + " If it has one, check that it is enabled in Device Manager."
@@ -81,7 +81,7 @@ class BluetoothProblem:
                     f"{_cmd('sudo apt install bluez')}")
         if self.kind == DENIED:
             if mac:
-                return ("Allow Bluetooth for Bluetti Desktop in System Settings › Privacy &amp; "
+                return ("Allow Bluetooth for Bluetti Monitor in System Settings › Privacy &amp; "
                         "Security › Bluetooth, then try again.")
             return "Your system refused access to Bluetooth. Check its Bluetooth or privacy settings."
         return f"Details: {self.detail}" if self.detail else ""

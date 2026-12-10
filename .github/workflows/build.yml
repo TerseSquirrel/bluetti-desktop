@@ -81,7 +81,7 @@ jobs:
           case "${{ runner.os }}" in
             Linux)   cp dist/bluetti-desktop "out/$asset" ;;
             Windows) cp dist/bluetti-desktop.exe "out/$asset" ;;
-            macOS)   ditto -c -k --keepParent "dist/Bluetti Desktop.app" "out/$asset" ;;
+            macOS)   ditto -c -k --keepParent "dist/Bluetti Monitor.app" "out/$asset" ;;
           esac
       - uses: actions/upload-artifact@v7
         with:
@@ -105,5 +105,5 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" out/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Bluetti Desktop $GITHUB_REF_NAME" \
+            --title "Bluetti Monitor for Desktop $GITHUB_REF_NAME" \
             --generate-notes
